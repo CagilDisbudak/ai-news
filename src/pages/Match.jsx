@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Activity, ArrowLeft, Clock, MapPin, RefreshCw, Sparkles, Users, Flag } from 'lucide-react';
+import { Activity, ArrowLeft, Clock, Flame, MapPin, RefreshCw, Sparkles, Users, Flag } from 'lucide-react';
 import { FormDots, LoadError, OutcomeBar, SkeletonRows, TeamLogo, playerHref, teamHref } from '../components/sports/ui';
+import MatchHeatmap from '../components/sports/MatchHeatmap';
 import { PageSpinner } from '../components/Skeletons';
 import useAsync from '../hooks/useAsync';
 import useDocumentTitle from '../hooks/useDocumentTitle';
@@ -122,7 +123,7 @@ function PlayerLine({ p, leagueId }) {
       ) : (
         <span className="flex-1 truncate">{p.name}</span>
       )}
-      <span className="text-[10px] font-bold text-gray-400 w-4">{p.position}</span>
+      <span className="text-[10px] font-bold text-gray-400 min-w-[1rem] text-right whitespace-nowrap">{p.position}</span>
       <span className="text-xs whitespace-nowrap" aria-label={marks.join(' ')}>
         {marks.join(' ')}
       </span>
@@ -478,6 +479,15 @@ export default function Match() {
             </div>
             <StatsCompare match={match} />
           </Section>
+          {match.state !== 'pre' && (
+            <Section
+              title="Isı Haritası & Şutlar"
+              icon={Flame}
+              right={live && <span className="text-[10px] font-bold uppercase tracking-widest text-accent-500 animate-pulse">Canlı</span>}
+            >
+              <MatchHeatmap match={match} />
+            </Section>
+          )}
           <Section title="Kadrolar" icon={Users}>
             <Lineups match={match} />
           </Section>

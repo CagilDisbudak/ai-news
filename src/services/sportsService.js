@@ -176,6 +176,12 @@ const stat = (entry, name) => {
   return s ? Number(s.value ?? s.displayValue) || 0 : 0;
 };
 
+// ESPN bazen rengi "##B5E7CE" gibi bozuk gönderir: geçerli #RRGGBB'ye çevir
+export const normalizeColor = (c) => {
+  const hex = String(c || '').replace(/^#+/, '');
+  return /^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(hex) ? `#${hex}` : null;
+};
+
 export async function fetchStandings(leagueId, { signal } = {}) {
   const data = await cachedJSON(`${ESPN}/v2/sports/soccer/${leagueId}/standings`, { signal, ttl: 10 * 60_000, timeout: 20_000, retries: 1, proxyFallback: true });
   const group = data?.children?.[0];
@@ -198,7 +204,7 @@ export async function fetchStandings(leagueId, { signal } = {}) {
         ga: stat(e, 'pointsAgainst'),
         gd: stat(e, 'pointDifferential'),
         points: stat(e, 'points'),
-        zoneColor: e.note?.color || null,
+        zoneColor: normalizeColor(e.note?.color),
         zone: e.note?.description || null,
       }))
       .sort((a, b) => a.rank - b.rank),
@@ -663,4 +669,103 @@ export async function fetchMatchSummary(leagueId, eventId, { signal } = {}) {
     h2hSummary: series?.summary || '',
     commentary: (data?.commentary || []).map((c) => ({ minute: c.time?.displayValue || '', text: c.text || '' })).filter((c) => c.text),
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Konumlu maç olayları (ısı haritası, şut haritası, xG)                */
+/* ------------------------------------------------------------------ */
+
+/*
+ * ESPN çekirdek API'sinin "plays" uç noktası, büyük liglerde ve Avrupa
+ * kupalarında her olayın saha koordinatını verir (Opta tarzı 0-100 ölçek:
+ * x her takım için kendi kalesinden rakip kaleye, y sağ taç çizgisinden sol
+ * taç çizgisine). Süper Lig maçlarında koordinat yayınlanmıyor.
+ */
+const SHOT_SLUG = /^(shot|goal($|---)|penalty---)/;
+const DEF_SLUGS = new Set(['tackle', 'interception', 'clear', 'blocked-pass', 'save', 'claim', 'punch', 'aerial']);
+const PASS_SLUGS = new Set(['pass', 'cross', 'free-kick', 'throw-in', 'goal-kick', 'corner-kick']);
+// Konumu olan ama oyuncunun topa temas ettiği yeri göstermeyen olaylar
+const NON_TOUCH_SLUGS = new Set(['out', 'corner-awarded', 'offside', 'foul']);
+const SHOT_SITUATION_TR = {
+  'Regular Play': 'Akan oyun',
+  'Fast Break': 'Hızlı hücum',
+  'From Corner': 'Korner',
+  'Free Kick': 'Serbest vuruş',
+  'Direct Free Kick': 'Direkt serbest vuruş',
+  'Set Piece': 'Duran top',
+  'Throw In Set Piece': 'Taç sonrası',
+  Penalty: 'Penaltı',
+};
+const BODY_TR = { 'Right Foot': 'Sağ ayak', 'Left Foot': 'Sol ayak', Header: 'Kafa', 'Other Body Part': 'Diğer' };
+
+const clamp100 = (v) => Math.max(0, Math.min(100, Number(v)));
+// "Attempt saved. Florian Wirtz (Liverpool) ..." → "Florian Wirtz" (kadroda yoksa yedek isim)
+const nameFromText = (text = '') => text.match(/([^().!]+?)\s*\([^)]*\)/)?.[1]?.trim() || '';
+
+/** ESPN plays öğelerini sade, koordinatlı olay listesine çevirir */
+export function mapPlays(items = []) {
+  // 1. yarının uzatmalar dahil bittiği an: 2. yarı olayları bunun ardına dizilir
+  let half1End = 2700;
+  for (const p of items) {
+    if (p.period?.number === 1) half1End = Math.max(half1End, (p.clock?.value || 0) + (p.addedClock?.value || 0));
+  }
+  const out = [];
+  for (const p of items) {
+    if (p.fieldPositionX == null || p.fieldPositionY == null) continue;
+    const actor = p.participants?.[0];
+    const teamId = idFromRef(p.team?.$ref, 'teams') || idFromRef(actor?.team?.$ref, 'teams');
+    if (!teamId) continue;
+    const slug = p.type?.type || '';
+    const period = p.period?.number || 1;
+    const clock = (p.clock?.value || 0) + (p.addedClock?.value || 0);
+    const isShot = !p.ownGoal && (p.expectedGoals != null || SHOT_SLUG.test(slug));
+    const isGoal = isShot && (Boolean(p.scoringPlay) || /^goal($|---)|^penalty---scored/.test(slug));
+    const hasEnd = p.fieldPosition2X != null && p.fieldPosition2Y != null;
+    let kind = 'touch';
+    if (isShot) kind = 'shot';
+    else if (DEF_SLUGS.has(slug)) kind = 'def';
+    else if (PASS_SLUGS.has(slug) && hasEnd) kind = 'pass';
+    else if (NON_TOUCH_SLUGS.has(slug)) kind = 'other';
+    out.push({
+      id: String(p.id),
+      slug,
+      label: p.type?.text || '',
+      kind,
+      x: clamp100(p.fieldPositionX),
+      y: clamp100(p.fieldPositionY),
+      x2: kind === 'pass' ? clamp100(p.fieldPosition2X) : null,
+      y2: kind === 'pass' ? clamp100(p.fieldPosition2Y) : null,
+      teamId,
+      playerId: idFromRef(actor?.athlete?.$ref, 'athletes'),
+      playerName: nameFromText(p.text),
+      period,
+      // Maç içindeki sıralı saniye (uzatmalar dahil, devreler art arda)
+      t: period === 1 ? clock : half1End + Math.max(0, clock - 2700),
+      minute: p.clock?.displayValue || '',
+      xg: p.expectedGoals ?? null,
+      xgot: p.expectedGoalsOnTarget ?? null,
+      goal: isGoal,
+      onTarget: isGoal || slug === 'shot-on-target',
+      blocked: slug === 'shot-blocked',
+      penalty: Boolean(p.penaltyKick),
+      situation: SHOT_SITUATION_TR[p.shotInfo?.text] || p.shotInfo?.text || '',
+      body: BODY_TR[p.contactType?.text] || p.contactType?.text || '',
+    });
+  }
+  return out;
+}
+
+/**
+ * Maçın tüm konumlu olayları. Bir maç ~1.500 olay (2 sayfa) tutar.
+ * `positional: false` ise lig koordinat yayınlamıyor demektir (ör. Süper Lig).
+ */
+export async function fetchMatchPlays(leagueId, eventId, { signal, live = false } = {}) {
+  const base = `${CORE}/${leagueId}/events/${eventId}/competitions/${eventId}/plays?limit=1000`;
+  const opts = { signal, ...LONG, ttl: live ? 25_000 : 30 * 60_000 };
+  const first = await cachedJSON(`${base}&page=1`, opts);
+  const pages = Math.min(5, Number(first?.pageCount) || 1);
+  const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => cachedJSON(`${base}&page=${i + 2}`, opts)));
+  const items = [first, ...rest].flatMap((d) => d?.items || []);
+  const plays = mapPlays(items);
+  return { plays, total: Number(first?.count) || items.length, positional: plays.length >= 20 };
 }

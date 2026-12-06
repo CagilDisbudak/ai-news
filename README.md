@@ -105,6 +105,7 @@ Almanca (Tagesschau, Der Spiegel, Deutsche Welle, heise online, kicker) ve İngi
 
 - **Maçlar:** canlı skorlar (30 sn'de bir yenilenir), gol ve kart dakikaları, son 5 maç formu
 - **Maç detayı:** her maça tıklayınca skor tabelası, maç akışı (gol, kart, penaltı, değişiklik), takım istatistikleri (topla oynama, şut, korner, pas isabeti…), dizilişler ve kadrolar, son 5 maç, aralarındaki maçlar ve modelin maç öncesi tahmini; canlı maçlar otomatik yenilenir
+- **Isı haritası ve şut haritası:** takım ya da tek tek oyuncu için maç içi ısı haritası (her aksiyonun saha koordinatından Gauss çekirdek yoğunluğu), oyuncunun pas yönleri, ortalama pozisyonlar, xG büyüklüğünde şut haritası ve takımların gol beklentisi; 1. yarı / 2. yarı / son 15 dakika filtresi, canlı maçta otomatik yenileme. Premier Lig, La Liga, Bundesliga, Serie A, Ligue 1 ve Avrupa kupalarında çalışır (ESPN Süper Lig için koordinat yayınlamıyor)
 - **Puan durumu:** Şampiyonlar Ligi, Avrupa ve küme düşme bölgeleri renkli
 - **Oyuncu istatistikleri:** gol krallığı, asist krallığı, kaleciler (kurtarış, kurtarış oranı, gol yemediği maç)
 - **Takım sayfaları:** kadro ve oyuncu istatistikleri, sakatlar, son maçlar, kalan her maç için kazanma olasılığı
