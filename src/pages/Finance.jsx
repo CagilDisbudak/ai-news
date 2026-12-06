@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Area, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Activity, ArrowRightLeft, Cpu, Minus, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import ScenarioPanel from '../components/ScenarioPanel';
@@ -277,7 +277,6 @@ function PriceChart({ asset, range, theme }) {
                   return [formatNumber(value), name];
                 }}
               />
-              <Legend wrapperStyle={{ color: colors.axis, fontSize: 11 }} />
               <Area type="monotone" dataKey="actual" stroke="none" fill="url(#actualFill)" legendType="none" tooltipType="none" isAnimationActive={false} />
               <Area type="monotone" dataKey="band" stroke="none" fill="url(#confidenceFill)" name="%80 olasılık aralığı" isAnimationActive={false} />
               <Line type="monotone" dataKey="actual" name="Gerçek veri" stroke={colors.line} strokeWidth={2} dot={false} activeDot={{ r: 5 }} isAnimationActive={false} />
@@ -286,6 +285,24 @@ function PriceChart({ asset, range, theme }) {
           </ResponsiveContainer>
         )}
       </div>
+      {/* HTML gösterge: dar ekranda iki satıra kaysa da eksen etiketleriyle çakışmaz */}
+      {chartData.length > 0 && (
+        <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1 mt-1 text-[11px]" style={{ color: colors.axis }}>
+          <li className="flex items-center gap-1.5">
+            <span className="w-4 h-0.5" style={{ backgroundColor: colors.line }} aria-hidden="true" /> Gerçek veri
+          </li>
+          {chartData.some((d) => d.forecast != null) && (
+            <>
+              <li className="flex items-center gap-1.5">
+                <span className="w-4 border-t-2 border-dashed" style={{ borderColor: colors.forecast }} aria-hidden="true" /> Model medyanı
+              </li>
+              <li className="flex items-center gap-1.5">
+                <span className="w-3 h-2.5" style={{ backgroundColor: colors.forecast, opacity: 0.25 }} aria-hidden="true" /> %80 olasılık aralığı
+              </li>
+            </>
+          )}
+        </ul>
+      )}
 
       {stats && (
         <dl className="mt-6 grid grid-cols-3 sm:grid-cols-6 gap-3 text-center">
