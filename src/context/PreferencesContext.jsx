@@ -55,7 +55,7 @@ export function PreferencesProvider({ children }) {
     root.classList.toggle('dark', theme === 'dark');
     root.style.colorScheme = theme;
     document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
-      m.setAttribute('content', theme === 'dark' ? '#121212' : '#ffffff');
+      m.setAttribute('content', theme === 'dark' ? '#0F0F0E' : '#F4F4F0');
     });
   }, [theme]);
 

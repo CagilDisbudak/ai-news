@@ -7,7 +7,6 @@ import NewsCard from '../components/NewsCard';
 import { PageSpinner } from '../components/Skeletons';
 import { useMarket } from '../context/MarketContext';
 import { useNews } from '../context/NewsContext';
-import { usePreferences } from '../context/PreferencesContext';
 import useDocumentTitle from '../hooks/useDocumentTitle';
 import { CHART_ASSETS, cross, fetchHistory } from '../services/marketService';
 import { computeStats, describeTechnicals, PROJECTION_STEPS } from '../utils/indicators';
@@ -43,9 +42,9 @@ function ChangeBadge({ value, suffix = '' }) {
   const up = value > 0.005;
   const down = value < -0.005;
   const Icon = up ? TrendingUp : down ? TrendingDown : Minus;
-  const color = up ? 'text-green-600 dark:text-green-400' : down ? 'text-red-600 dark:text-red-400' : 'text-gray-400';
+  const color = up ? 'text-hl-700 dark:text-hl' : down ? 'text-down-700 dark:text-down' : 'text-gray-400';
   return (
-    <span className={`inline-flex items-center gap-1 text-[11px] font-mono tabular ${color}`}>
+    <span className={`inline-flex items-center gap-1 cond font-bold text-[15px] tabular ${color}`}>
       <Icon size={12} /> {formatPercent(value)}
       {suffix}
     </span>
@@ -86,17 +85,17 @@ function Converter({ rates }) {
 
   return (
     <section className="panel p-6" aria-labelledby="converter-title">
-      <h2 id="converter-title" className="panel-title mb-5 pb-2 border-b border-gray-200 dark:border-dark-border">Kapsamlı Dönüştürücü</h2>
+      <h2 id="converter-title" className="font-serif font-extrabold text-[28px] tracking-[-0.02em] text-black dark:text-white mb-5">Dönüştürücü</h2>
       <div className="space-y-4">
         <div>
-          <label htmlFor="conv-amount" className="block text-[11px] font-mono text-gray-600 dark:text-gray-400 mb-1.5">MİKTAR</label>
+          <label htmlFor="conv-amount" className="block kicker !text-[11px] text-gray-600 dark:text-gray-400 mb-1.5">MİKTAR</label>
           <input
             id="conv-amount"
             type="text"
             inputMode="decimal"
             value={amount}
             onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ''))}
-            className="input font-mono text-lg"
+            className="input font-bold text-lg tabular"
             placeholder="0"
           />
           <div className="flex gap-1.5 mt-2">
@@ -110,8 +109,8 @@ function Converter({ rates }) {
 
         <div className="space-y-2">
           <div>
-            <label htmlFor="conv-from" className="block text-[11px] font-mono text-gray-600 dark:text-gray-400 mb-1.5">KAYNAK</label>
-            <select id="conv-from" value={from} onChange={(e) => setFrom(e.target.value)} className="input font-mono text-sm">
+            <label htmlFor="conv-from" className="block kicker !text-[11px] text-gray-600 dark:text-gray-400 mb-1.5">KAYNAK</label>
+            <select id="conv-from" value={from} onChange={(e) => setFrom(e.target.value)} className="input font-bold text-sm">
               {options}
             </select>
           </div>
@@ -130,23 +129,23 @@ function Converter({ rates }) {
             </button>
           </div>
           <div>
-            <label htmlFor="conv-to" className="block text-[11px] font-mono text-gray-600 dark:text-gray-400 mb-1.5">HEDEF</label>
-            <select id="conv-to" value={to} onChange={(e) => setTo(e.target.value)} className="input font-mono text-sm">
+            <label htmlFor="conv-to" className="block kicker !text-[11px] text-gray-600 dark:text-gray-400 mb-1.5">HEDEF</label>
+            <select id="conv-to" value={to} onChange={(e) => setTo(e.target.value)} className="input font-bold text-sm">
               {options}
             </select>
           </div>
         </div>
 
-        <div className="bg-gray-50 dark:bg-dark-bg border border-gray-200 dark:border-dark-border p-4 text-center" aria-live="polite">
-          <div className="text-xs text-gray-600 dark:text-gray-400 mb-1 font-mono">
+        <div className="bg-hl text-ink p-4" aria-live="polite">
+          <div className="text-xs font-semibold mb-1">
             {numeric.toLocaleString('tr-TR')} {currencyName(from)} =
           </div>
-          <div className="text-3xl font-serif font-bold text-black dark:text-white break-all tabular">
+          <div className="cond font-extrabold text-[40px] leading-none break-all tabular">
             {result == null ? '—' : formatNumber(result, { maxDigits: result >= 1000 ? 2 : result >= 1 ? 4 : 8 })}{' '}
-            <span className="text-base text-gray-500 dark:text-gray-400">{to}</span>
+            <span className="text-lg">{to}</span>
           </div>
           {rate != null && (
-            <div className="mt-2 text-[11px] font-mono text-gray-500">
+            <div className="mt-2 text-xs font-semibold">
               1 {from} = {formatNumber(rate, { maxDigits: rate >= 1 ? 4 : 8 })} {to}
             </div>
           )}
@@ -202,13 +201,13 @@ function PriceChart({ asset, range, theme }) {
   const assetMeta = CHART_ASSETS.find((a) => a.code === asset);
   const dark = theme === 'dark';
   const colors = {
-    grid: dark ? '#2a2a2a' : '#e5e7eb',
-    axis: dark ? '#9ca3af' : '#6b7280',
-    line: dark ? '#60a5fa' : '#2563eb',
-    forecast: '#16a34a',
-    tooltipBg: dark ? '#111' : '#fff',
-    tooltipBorder: dark ? '#333' : '#d1d5db',
-    tooltipText: dark ? '#fff' : '#111',
+    grid: dark ? '#262623' : '#D4D4CE',
+    axis: dark ? '#A3A39C' : '#5E5E59',
+    line: dark ? '#6CC6FF' : '#0F0F0E',
+    forecast: dark ? '#F4F4F0' : '#0B5E8E',
+    tooltipBg: dark ? '#1A1A18' : '#F4F4F0',
+    tooltipBorder: dark ? '#3A3A37' : '#0F0F0E',
+    tooltipText: dark ? '#F4F4F0' : '#0F0F0E',
   };
   const isMonthly = range === '1Y' || range === 'YTD';
   const fmtDate = (t) =>
@@ -218,8 +217,8 @@ function PriceChart({ asset, range, theme }) {
     <>
       <div className="h-[380px] relative">
         {state.status === 'loading' && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/60 dark:bg-dark-card/60">
-            <div className="w-8 h-8 border-2 border-gray-300 border-t-black dark:border-gray-700 dark:border-t-white rounded-full animate-spin" />
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-paper/60 dark:bg-dark-bg/60">
+            <div className="w-8 h-8 border-2 border-gray-300 border-t-black dark:border-gray-700 dark:border-t-hl rounded-full animate-spin" />
           </div>
         )}
         {state.status === 'error' && (
@@ -325,7 +324,7 @@ function PriceChart({ asset, range, theme }) {
       <div className="mt-4 flex items-center justify-between text-[11px] text-gray-500 font-mono gap-2 flex-wrap">
         <span>Kaynak: {assetMeta?.kind === 'coin' ? 'CoinGecko' : 'Frankfurter (Avrupa Merkez Bankası)'}</span>
         {(PROJECTION_STEPS[range] ?? 0) > 0 ? (
-          <span className="text-green-700 dark:text-green-400 border border-green-600/30 px-2 py-1 bg-green-600/10">
+          <span className="text-gray-200 border border-gray-700 px-2 py-1">
             Kesikli çizgi: model medyanı · gölge: %80 olasılık aralığı (FHS Monte Carlo)
           </span>
         ) : (
@@ -334,14 +333,14 @@ function PriceChart({ asset, range, theme }) {
       </div>
 
       <section className="mt-6 pt-6 border-t border-gray-200 dark:border-dark-border relative overflow-hidden" aria-labelledby="ai-analysis">
-        <Cpu size={90} className="absolute -top-2 right-0 opacity-[0.06] text-black dark:text-white" aria-hidden="true" />
-        <h3 id="ai-analysis" className="panel-title mb-3 flex items-center gap-2">
-          <Activity size={16} /> AI Teknik Analiz
+                <h3 id="ai-analysis" className="mb-3 flex items-center gap-2.5">
+          <span className="hl-chip">AI</span>
+          <span className="font-serif font-extrabold text-2xl tracking-[-0.02em] text-black dark:text-white">Teknik analiz</span>
         </h3>
-        <p className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed font-editorial relative">
+        <p className="font-serif text-[17px] text-gray-700 dark:text-gray-300 leading-relaxed relative">
           {state.status === 'ready' ? describeTechnicals(stats, assetMeta?.label || asset, range) : 'Analiz için veri bekleniyor…'}
         </p>
-        <span className="inline-block mt-4 text-[10px] uppercase tracking-widest text-accent-600 dark:text-accent-400 font-bold border border-accent-500/30 bg-accent-500/10 px-2 py-1">
+        <span className="inline-block mt-4 kicker !text-[11px] text-down-700 dark:text-down border border-current px-2 py-1">
           Yatırım tavsiyesi değildir
         </span>
       </section>
@@ -349,33 +348,49 @@ function PriceChart({ asset, range, theme }) {
   );
 }
 
+/** Finans her zaman koyu "terminal" zeminde: alt bileşenlerin dark: stilleri burada devreye girer. */
+function Terminal({ children }) {
+  return (
+    <div className="dark bg-dark-bg text-gray-100 min-h-[70vh]">
+      <div className="wrap py-10 md:py-12">{children}</div>
+    </div>
+  );
+}
+
 const Finance = () => {
   useDocumentTitle('Finans Merkezi');
   const { snapshot, rates, quoteMap, status, refreshing, refresh } = useMarket();
   const { items } = useNews();
-  const { theme } = usePreferences();
   const [asset, setAsset] = useState('TRY');
   const [range, setRange] = useState('1M');
 
   const marketNews = useMemo(() => items.filter((i) => i.category === 'ekonomi' || i.category === 'kripto').slice(0, 6), [items]);
 
-  if (!rates && status === 'loading') return <PageSpinner label="Piyasalar yükleniyor..." />;
+  if (!rates && status === 'loading') {
+    return (
+      <Terminal>
+        <PageSpinner label="Piyasalar yükleniyor..." />
+      </Terminal>
+    );
+  }
 
   if (!rates) {
     return (
+      <Terminal>
       <div className="py-20 text-center">
-        <h1 className="text-2xl font-serif font-bold mb-4 text-black dark:text-white uppercase">Piyasa verisine ulaşılamadı</h1>
+        <h1 className="font-serif font-extrabold text-4xl mb-6 text-white">Piyasa verisine ulaşılamadı</h1>
         <button type="button" onClick={refresh} className="btn-primary">
           <RefreshCw size={14} /> Tekrar dene
         </button>
       </div>
+      </Terminal>
     );
   }
 
   const cards = CARD_KEYS.map((k) => quoteMap[k]).filter(Boolean);
 
   return (
-    <div>
+    <Terminal>
       <PageHeader
         title="Finans Merkezi"
         subtitle="Döviz, altın ve kripto piyasalarında anlık görünüm."
@@ -383,16 +398,16 @@ const Finance = () => {
         right={
           <>
             {snapshot?.updatedAt && (
-              <span className="text-[11px] font-mono text-gray-500">Son güncelleme: {formatTime(snapshot.updatedAt)}</span>
+              <span className="kicker !text-xs text-gray-400">Son güncelleme {formatTime(snapshot.updatedAt)}</span>
             )}
-            <button type="button" onClick={refresh} disabled={refreshing} className="btn-outline !py-1.5">
+            <button type="button" onClick={refresh} disabled={refreshing} className="btn-outline">
               <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} /> {refreshing ? 'Yenileniyor' : 'Yenile'}
             </button>
           </>
         }
       />
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-10">
+      <div className="grid grid-cols-2 md:grid-cols-4 border-t border-l border-dark-border mb-12">
         {cards.map((q) => {
           const chartCode = CARD_TO_CHART[q.key];
           const active = chartCode && chartCode === asset;
@@ -403,19 +418,22 @@ const Finance = () => {
               type="button"
               disabled={!chartCode}
               onClick={() => chartCode && setAsset(chartCode)}
-              className={`text-left panel p-4 md:p-5 transition-colors disabled:cursor-default ${
-                active ? '!border-black dark:!border-white shadow-[4px_4px_0_0] shadow-black dark:shadow-white' : 'hover:border-gray-400 dark:hover:border-gray-500'
+              className={`group text-left p-4 md:p-5 min-h-[124px] flex flex-col gap-2.5 border-r border-b border-dark-border transition-colors disabled:cursor-default ${
+                active ? 'bg-hl text-ink' : 'hover:bg-gray-900'
               }`}
               aria-pressed={active}
             >
-              <div className="text-[11px] text-gray-600 dark:text-gray-400 font-bold uppercase tracking-widest mb-2">{q.label}</div>
-              <div className="text-xl md:text-2xl font-serif font-bold text-black dark:text-white tabular">
+              <div className={`flex items-center justify-between gap-2 ${active ? '' : 'text-gray-300'}`}>
+                <span className="kicker">{q.label}</span>
+                <span className="text-[11px] font-semibold opacity-75">{q.key.includes('BTC') || q.key.includes('ETH') ? '24 saat' : 'günlük'}</span>
+              </div>
+              <div className="cond font-extrabold text-[34px] md:text-[44px] leading-[0.95] tabular">
                 {q.unit === '$' && '$'}
                 {formatNumber(q.value, { maxDigits: digits, minDigits: Math.min(2, digits) })}
-                {q.unit === '₺' && <span className="text-base ml-1">₺</span>}
+                {q.unit === '₺' && <span className="text-[0.55em] ml-1">₺</span>}
               </div>
-              <div className="mt-1">
-                <ChangeBadge value={q.change} suffix={q.key.includes('BTC') || q.key.includes('ETH') ? ' · 24s' : ' · günlük'} />
+              <div className={active ? '[&_span]:!text-ink' : ''}>
+                <ChangeBadge value={q.change} />
               </div>
             </button>
           );
@@ -424,28 +442,28 @@ const Finance = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-8 min-w-0">
-        <div className="panel p-5 md:p-6 flex flex-col">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+        <div className="flex flex-col">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pt-4 border-t-2 border-gray-200">
             <label htmlFor="chart-asset" className="sr-only">Grafik varlığı</label>
             <select
               id="chart-asset"
               value={asset}
               onChange={(e) => setAsset(e.target.value)}
-              className="input !w-auto font-bold uppercase tracking-widest"
+              className="input !w-auto !border-0 !px-0 font-serif !font-extrabold text-3xl tracking-[-0.02em]"
             >
               {CHART_ASSETS.map((a) => (
                 <option key={a.code} value={a.code}>{a.label}</option>
               ))}
             </select>
-            <div className="flex items-center border border-gray-200 dark:border-dark-border" role="group" aria-label="Zaman aralığı">
+            <div className="flex items-center border-[1.5px] border-gray-200" role="group" aria-label="Zaman aralığı">
               {RANGES.map((r) => (
                 <button
                   key={r}
                   type="button"
                   onClick={() => setRange(r)}
                   aria-pressed={range === r}
-                  className={`px-3 md:px-4 py-2 text-xs font-bold uppercase tracking-widest transition-colors ${
-                    range === r ? 'bg-black text-white dark:bg-white dark:text-black' : 'text-gray-600 dark:text-gray-400 hover:text-black dark:hover:text-white'
+                  className={`min-w-[44px] min-h-[38px] px-3 text-xs font-bold transition-colors ${
+                    range === r ? 'bg-hl text-ink' : 'text-gray-300 hover:text-white'
                   }`}
                 >
                   {RANGE_TR[r]}
@@ -453,7 +471,7 @@ const Finance = () => {
               ))}
             </div>
           </div>
-          <PriceChart asset={asset} range={range} theme={theme} />
+          <PriceChart asset={asset} range={range} theme="dark" />
         </div>
         <ScenarioPanel asset={asset} />
         </div>
@@ -461,8 +479,8 @@ const Finance = () => {
         <div className="space-y-8">
           <Converter rates={rates} />
           {marketNews.length > 0 && (
-            <section className="panel p-6" aria-labelledby="market-news">
-              <h2 id="market-news" className="panel-title mb-2 pb-2 border-b border-gray-200 dark:border-dark-border">Piyasa Haberleri</h2>
+            <section className="pt-4 border-t-2 border-gray-200" aria-labelledby="market-news">
+              <h2 id="market-news" className="font-serif font-extrabold text-[28px] tracking-[-0.02em] text-white mb-1">Piyasa haberleri</h2>
               <div>
                 {marketNews.map((item) => (
                   <NewsCard key={item.id} item={item} variant="compact" />
@@ -472,7 +490,7 @@ const Finance = () => {
           )}
         </div>
       </div>
-    </div>
+    </Terminal>
   );
 };
 

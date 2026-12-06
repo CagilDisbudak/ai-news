@@ -17,7 +17,7 @@ export default function OfflineBanner() {
 
   if (online) return null;
   return (
-    <div role="status" className="bg-accent-600 text-white text-xs font-semibold text-center py-2 px-4 flex items-center justify-center gap-2">
+    <div role="status" className="bg-accent-600 text-white text-xs font-bold text-center py-2 px-4 flex items-center justify-center gap-2">
       <WifiOff size={14} /> Çevrimdışısınız. Önbellekteki haberler gösteriliyor; bağlantı gelince otomatik güncellenecek.
     </div>
   );

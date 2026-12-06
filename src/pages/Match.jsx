@@ -1,12 +1,18 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Activity, ArrowLeft, Clock, Flame, MapPin, RefreshCw, Sparkles, Users, Flag } from 'lucide-react';
+import { Activity, ArrowLeft, BarChart3, Clock, Flame, List, MapPin, MessageSquare, Newspaper, PlayCircle, RefreshCw, Shirt, Sparkles, TrendingUp, Trophy, Users, Flag } from 'lucide-react';
 import { FormDots, LoadError, OutcomeBar, SkeletonRows, TeamLogo, playerHref, teamHref } from '../components/sports/ui';
 import MatchHeatmap from '../components/sports/MatchHeatmap';
+import MatchMomentum from '../components/sports/MatchMomentum';
+import LineupPitch from '../components/sports/LineupPitch';
+import { Commentary, MatchReport, MatchVideos, MiniStandings, StatsPanel } from '../components/sports/MatchExtras';
 import { PageSpinner } from '../components/Skeletons';
+import { usePreferences } from '../context/PreferencesContext';
 import useAsync from '../hooks/useAsync';
 import useDocumentTitle from '../hooks/useDocumentTitle';
 import useLeagueModel from '../hooks/useLeagueModel';
+import useMatchPlays from '../hooks/useMatchPlays';
+import { visibleOn } from '../utils/colors';
 import { fetchMatchSummary, fetchStandings, leagueById } from '../services/sportsService';
 import { fitRatings, predictWithRatings } from '../utils/ratingModel';
 import { liveProbabilities, parseMinute, winProbabilityTimeline } from '../utils/liveModel';
@@ -67,44 +73,6 @@ function Timeline({ match }) {
   );
 }
 
-function StatsCompare({ match }) {
-  const rows = match.teamStatKeys
-    .map(([key, label, unit]) => {
-      const h = match.home.stats[key];
-      const a = match.away.stats[key];
-      if (!Number.isFinite(h) && !Number.isFinite(a)) return null;
-      return { key, label, unit, h: h || 0, a: a || 0 };
-    })
-    .filter(Boolean);
-  if (!rows.length) return <p className="text-sm text-gray-500 font-editorial">İstatistikler maç başladığında burada görünecek.</p>;
-  const fmt = (v, unit) => (unit === '%' ? `%${Math.round(v)}` : unit === 'ratio' ? `%${Math.round(v * 100)}` : v);
-  return (
-    <div className="space-y-3">
-      {rows.map((r) => {
-        const total = r.h + r.a;
-        const hp = total ? (r.h / total) * 100 : 50;
-        return (
-          <div key={r.key}>
-            <div className="flex justify-between text-sm mb-1 tabular">
-              <span className={`font-mono font-bold ${r.h > r.a ? 'text-black dark:text-white' : 'text-gray-500'}`}>{fmt(r.h, r.unit)}</span>
-              <span className="text-xs text-gray-600 dark:text-gray-400">{r.label}</span>
-              <span className={`font-mono font-bold ${r.a > r.h ? 'text-black dark:text-white' : 'text-gray-500'}`}>{fmt(r.a, r.unit)}</span>
-            </div>
-            <div className="flex h-1.5 gap-0.5" aria-hidden="true">
-              <div className="flex justify-end flex-1 bg-gray-100 dark:bg-gray-800">
-                <div className="h-full bg-black dark:bg-white" style={{ width: `${hp}%` }} />
-              </div>
-              <div className="flex-1 bg-gray-100 dark:bg-gray-800">
-                <div className="h-full bg-accent-500" style={{ width: `${100 - hp}%` }} />
-              </div>
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 function PlayerLine({ p, leagueId }) {
   const marks = [
     ...Array(p.goals).fill('⚽'),
@@ -131,10 +99,7 @@ function PlayerLine({ p, leagueId }) {
   );
 }
 
-function Lineups({ match }) {
-  if (!match.lineups.some((l) => l.starters.length)) {
-    return <p className="text-sm text-gray-500 font-editorial">Kadrolar genellikle maçtan yaklaşık bir saat önce açıklanır.</p>;
-  }
+function LineupList({ match }) {
   const ordered = [match.home, match.away].map((t) => ({ team: t, lineup: match.lineups.find((l) => l.teamId === t.id) })).filter((x) => x.lineup);
   return (
     <div className="grid sm:grid-cols-2 gap-6">
@@ -163,6 +128,40 @@ function Lineups({ match }) {
           )}
         </div>
       ))}
+    </div>
+  );
+}
+
+const LINEUP_VIEWS = [
+  { id: 'pitch', label: 'Saha', icon: Shirt },
+  { id: 'list', label: 'Liste', icon: List },
+];
+
+function Lineups({ match }) {
+  const [view, setView] = useState('pitch');
+  if (!match.lineups.some((l) => l.starters.length)) {
+    return <p className="text-sm text-gray-500 font-editorial">Kadrolar genellikle maçtan yaklaşık bir saat önce açıklanır.</p>;
+  }
+  return (
+    <div>
+      <div className="flex justify-end mb-3">
+        <div className="flex border border-gray-200 dark:border-dark-border" role="group" aria-label="Kadro görünümü">
+          {LINEUP_VIEWS.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              onClick={() => setView(v.id)}
+              aria-pressed={view === v.id}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold uppercase tracking-widest transition-colors ${
+                view === v.id ? 'bg-black text-white dark:bg-white dark:text-black' : 'text-gray-600 dark:text-gray-400 hover:text-black dark:hover:text-white'
+              }`}
+            >
+              <v.icon size={12} /> {v.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {view === 'pitch' ? <LineupPitch match={match} /> : <LineupList match={match} />}
     </div>
   );
 }
@@ -347,9 +346,41 @@ function PreMatchPrediction({ match, model, prediction }) {
   );
 }
 
+/** Skor tabelasının altındaki gol ve kırmızı kart listesi (dakika sırasıyla) */
+function ScoreEvents({ match }) {
+  const kinds = ['goal', 'penaltyGoal', 'ownGoal', 'red'];
+  const list = match.events.filter((e) => kinds.includes(e.kind));
+  if (!list.length) return null;
+  // ESPN kendi kalesine golü zaten golden yararlanan takıma yazar
+  const sideOf = (e) => (e.teamId === match.home.id ? 'home' : 'away');
+  return (
+    <div className="grid grid-cols-2 gap-4 sm:gap-8 mt-5 pt-4 border-t border-gray-200 dark:border-dark-border text-xs text-gray-600 dark:text-gray-400">
+      {['home', 'away'].map((side) => (
+        <ul key={side} className={`space-y-1 min-w-0 ${side === 'home' ? 'text-right' : ''}`}>
+          {list
+            .filter((e) => sideOf(e) === side)
+            .map((e, k) => (
+              <li key={k} className={`flex items-baseline gap-1.5 min-w-0 ${side === 'home' ? 'flex-row-reverse' : ''}`}>
+                <span aria-hidden="true" className="shrink-0">
+                  {e.kind === 'red' ? '🟥' : '⚽'}
+                </span>
+                <span className="font-mono shrink-0">{e.minute}</span>
+                <span className="truncate text-gray-800 dark:text-gray-200">
+                  {e.player}
+                  {e.kind === 'penaltyGoal' ? ' (P)' : e.kind === 'ownGoal' ? ' (KK)' : ''}
+                </span>
+              </li>
+            ))}
+        </ul>
+      ))}
+    </div>
+  );
+}
+
 export default function Match() {
   const { leagueId, eventId } = useParams();
   const league = leagueById(leagueId);
+  const { theme } = usePreferences();
   const summary = useAsync((signal) => fetchMatchSummary(leagueId, eventId, { signal }), `${leagueId}:${eventId}`);
   const standings = useAsync((signal) => fetchStandings(leagueId, { signal }), leagueId);
   const rows = useMemo(() => standings.data?.rows || [], [standings.data]);
@@ -357,6 +388,14 @@ export default function Match() {
   const match = summary.data;
   useDocumentTitle(match ? `${match.home?.name} - ${match.away?.name}` : 'Maç');
   const prediction = usePreMatchPrediction(match?.home && match?.away ? match : null, model, rows);
+  const plays = useMatchPlays(match?.home && match?.away ? match : null);
+  const positional = Boolean(plays.data?.positional);
+  const playList = useMemo(() => plays.data?.plays || [], [plays.data]);
+  const xg = useMemo(() => {
+    if (!positional || !match?.home) return null;
+    const sum = (id) => playList.filter((p) => p.kind === 'shot' && p.teamId === id).reduce((a, p) => a + (p.xg || 0), 0);
+    return { home: sum(match.home.id), away: sum(match.away.id) };
+  }, [positional, playList, match?.home, match?.away]);
 
   // Canlı maçta 30 saniyede bir yenile
   const { reload } = summary;
@@ -372,7 +411,10 @@ export default function Match() {
   const live = match.state === 'in';
   const showScore = match.state !== 'pre';
   const kickoff = new Date(match.date);
-  const goalsFor = (teamId) => match.events.filter((e) => ['goal', 'penaltyGoal', 'ownGoal'].includes(e.kind) && e.teamId === teamId);
+  const surface = theme === 'dark' ? '#1e1e1e' : '#ffffff';
+  const stripe = (t) => visibleOn([t.color, t.altColor].filter(Boolean), surface, theme === 'dark' ? '#555555' : '#d4d4d4');
+  const liveBadge = live && <span className="text-[10px] font-bold uppercase tracking-widest text-accent-500 animate-pulse">Canlı</span>;
+  const hasHalfTime = showScore && match.home.halfTime != null && match.away.halfTime != null && (match.state === 'post' || /HALFTIME|SECOND/.test(match.statusName));
 
   return (
     <div>
@@ -381,8 +423,12 @@ export default function Match() {
       </Link>
 
       {/* Skor tabelası */}
-      <header className={`panel p-6 md:p-8 mb-8 ${live ? '!border-accent-500 border-2' : ''}`}>
-        <div className="flex items-center justify-center gap-2 text-[11px] font-bold uppercase tracking-widest mb-6">
+      <header className={`panel relative overflow-hidden px-4 pt-6 pb-5 sm:p-6 md:p-8 mb-8 ${live ? '!border-accent-500 border-2' : ''}`}>
+        <div className="absolute inset-x-0 top-0 flex h-1" aria-hidden="true">
+          <span className="flex-1" style={{ background: stripe(match.home) }} />
+          <span className="flex-1" style={{ background: stripe(match.away) }} />
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] font-bold uppercase tracking-widest mb-5 sm:mb-6">
           <span className="text-gray-500">
             {league.flag} {league.name}
           </span>
@@ -400,41 +446,48 @@ export default function Match() {
           )}
         </div>
 
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+        {/* İki takım sütunu eşit genişlikte ve üstten hizalı: uzun adlar logoları kaydırmaz */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 sm:gap-4">
           {[match.home, match.away].map((team, i) => (
-            <Link key={team.id} to={teamHref(leagueId, team.id)} className={`flex flex-col items-center gap-3 group ${i === 1 ? 'order-3' : ''}`}>
-              <TeamLogo src={team.logo} name={team.name} size={72} />
-              <span className={`font-serif text-lg md:text-2xl text-center leading-tight text-black dark:text-white group-hover:underline ${team.winner ? 'font-black' : 'font-bold'}`}>{team.name}</span>
+            <Link key={team.id} to={teamHref(leagueId, team.id)} className={`flex flex-col items-center gap-2 sm:gap-3 min-w-0 group ${i === 1 ? 'order-3' : ''}`}>
+              <TeamLogo src={team.logo} name={team.name} size={80} className="!w-16 !h-16 md:!w-20 md:!h-20" />
+              <span
+                className={`font-serif text-[15px] sm:text-lg md:text-2xl text-center leading-tight text-black dark:text-white group-hover:underline [overflow-wrap:anywhere] ${team.winner ? 'font-black' : 'font-bold'}`}
+              >
+                {team.name}
+              </span>
               <FormDots form={team.form} />
             </Link>
           ))}
-          <div className="order-2 text-center min-w-[7rem]">
-            {showScore ? (
-              <span className={`font-mono font-black text-5xl md:text-6xl tabular ${live ? 'text-accent-500' : 'text-black dark:text-white'}`}>
-                {match.home.score ?? 0}–{match.away.score ?? 0}
+          <div className="order-2 flex flex-col items-center min-w-[5rem] sm:min-w-[7rem]">
+            <div className="h-16 md:h-20 flex items-center">
+              {showScore ? (
+                <span className={`font-mono font-black text-4xl sm:text-5xl md:text-6xl tabular whitespace-nowrap ${live ? 'text-accent-500' : 'text-black dark:text-white'}`}>
+                  {match.home.score ?? 0}–{match.away.score ?? 0}
+                </span>
+              ) : (
+                <span className="font-mono font-black text-2xl sm:text-3xl text-black dark:text-white">
+                  {match.timeKnown ? kickoff.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : 'vs'}
+                </span>
+              )}
+            </div>
+            {hasHalfTime && (
+              <span className="mt-1 text-[11px] font-mono text-gray-500 whitespace-nowrap">
+                İY {match.home.halfTime}–{match.away.halfTime}
               </span>
-            ) : (
-              <span className="font-mono font-black text-3xl text-black dark:text-white">{match.timeKnown ? kickoff.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : 'vs'}</span>
+            )}
+            {xg && (
+              <span className="mt-0.5 text-[11px] font-mono text-gray-500 whitespace-nowrap" title="Gol beklentisi">
+                xG {xg.home.toLocaleString('tr-TR', { maximumFractionDigits: 1, minimumFractionDigits: 1 })}–
+                {xg.away.toLocaleString('tr-TR', { maximumFractionDigits: 1, minimumFractionDigits: 1 })}
+              </span>
             )}
           </div>
         </div>
 
-        {showScore && (goalsFor(match.home.id).length > 0 || goalsFor(match.away.id).length > 0) && (
-          <div className="grid grid-cols-2 gap-8 mt-6 pt-4 border-t border-gray-200 dark:border-dark-border text-xs text-gray-600 dark:text-gray-400">
-            {[match.home, match.away].map((team, i) => (
-              <ul key={team.id} className={i === 0 ? 'text-right' : 'text-left'}>
-                {goalsFor(team.id).map((g, k) => (
-                  <li key={k}>
-                    ⚽ {g.player} <span className="font-mono">{g.minute}</span>
-                    {g.kind === 'penaltyGoal' ? ' (P)' : g.kind === 'ownGoal' ? ' (KK)' : ''}
-                  </li>
-                ))}
-              </ul>
-            ))}
-          </div>
-        )}
+        {showScore && <ScoreEvents match={match} />}
 
-        <div className="flex flex-wrap justify-center gap-x-5 gap-y-1 mt-6 text-[11px] text-gray-500">
+        <div className="flex flex-wrap justify-center gap-x-5 gap-y-1 mt-5 text-[11px] text-gray-500">
           {match.venue && (
             <span className="flex items-center gap-1">
               <MapPin size={11} /> {match.venue}
@@ -460,47 +513,43 @@ export default function Match() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-8 min-w-0">
+          {match.report && match.state === 'post' && (
+            <Section title="Maç Raporu" icon={Newspaper}>
+              <MatchReport report={match.report} />
+            </Section>
+          )}
           {match.state !== 'pre' && (
-            <Section
-              title={live ? 'Canlı Kazanma Olasılığı' : 'Maç İçi Olasılık Akışı'}
-              icon={Activity}
-              right={live && <span className="text-[10px] font-bold uppercase tracking-widest text-accent-500 animate-pulse">Canlı</span>}
-            >
+            <Section title={live ? 'Canlı Kazanma Olasılığı' : 'Maç İçi Olasılık Akışı'} icon={Activity} right={liveBadge}>
               {model.status === 'loading' ? <SkeletonRows count={3} /> : <LiveWinProbability match={match} pre={prediction} />}
+            </Section>
+          )}
+          {positional && (
+            <Section title="Baskı & xG Akışı" icon={TrendingUp} right={liveBadge}>
+              <MatchMomentum match={match} plays={playList} />
             </Section>
           )}
           <Section title="Maç Akışı" icon={Clock}>
             <Timeline match={match} />
           </Section>
-          <Section title="İstatistikler">
-            <div className="flex justify-between text-xs font-bold uppercase tracking-widest text-gray-500 mb-3">
-              <span>{match.home.name}</span>
-              <span>{match.away.name}</span>
-            </div>
-            <StatsCompare match={match} />
+          <Section title="İstatistikler" icon={BarChart3}>
+            <StatsPanel match={match} xg={xg} />
           </Section>
           {match.state !== 'pre' && (
-            <Section
-              title="Isı Haritası & Şutlar"
-              icon={Flame}
-              right={live && <span className="text-[10px] font-bold uppercase tracking-widest text-accent-500 animate-pulse">Canlı</span>}
-            >
-              <MatchHeatmap match={match} />
+            <Section title="Isı Haritası & Şutlar" icon={Flame} right={liveBadge}>
+              <MatchHeatmap match={match} plays={plays} />
             </Section>
           )}
           <Section title="Kadrolar" icon={Users}>
             <Lineups match={match} />
           </Section>
+          {match.videos.length > 0 && (
+            <Section title="Videolar" icon={PlayCircle}>
+              <MatchVideos videos={match.videos} />
+            </Section>
+          )}
           {match.commentary.length > 0 && (
-            <Section title="Anlatım">
-              <ul className="space-y-2 max-h-96 overflow-y-auto pr-2">
-                {[...match.commentary].reverse().map((c, i) => (
-                  <li key={i} className="flex gap-3 text-sm">
-                    <span className="w-10 shrink-0 font-mono text-xs text-gray-500 pt-0.5">{c.minute}</span>
-                    <span className="text-gray-700 dark:text-gray-300">{c.text}</span>
-                  </li>
-                ))}
-              </ul>
+            <Section title="Anlatım" icon={MessageSquare}>
+              <Commentary items={match.commentary} />
             </Section>
           )}
         </div>
@@ -509,6 +558,12 @@ export default function Match() {
           <Section title="AI Maç Öncesi Tahmin" icon={Sparkles}>
             <PreMatchPrediction match={match} model={model} prediction={prediction} />
           </Section>
+
+          {rows.length > 0 && (
+            <Section title="Puan Durumu" icon={Trophy}>
+              <MiniStandings rows={rows} match={match} leagueId={leagueId} />
+            </Section>
+          )}
 
           <Section title="Son 5 Maç">
             <div className="space-y-4">

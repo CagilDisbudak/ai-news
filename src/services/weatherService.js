@@ -76,6 +76,30 @@ export async function fetchWeather({ lat, lon, city }) {
   };
 }
 
+/** Günlük tahmin (bugün + sonraki günler): sohbet asistanının "yarın yağmur var mı?" sorusu için */
+export async function fetchForecast({ lat, lon, city }, days = 4) {
+  const data = await fetchJSON(
+    `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+      `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max&forecast_days=${days}&timezone=auto`,
+    { timeout: 8000, retries: 1 }
+  );
+  const d = data?.daily;
+  if (!d?.time?.length) throw new Error('Tahmin alınamadı');
+  return {
+    city,
+    days: d.time.map((date, i) => ({
+      date,
+      desc: (WMO[d.weather_code[i]] || ['—'])[0],
+      code: d.weather_code[i],
+      max: Math.round(d.temperature_2m_max[i]),
+      min: Math.round(d.temperature_2m_min[i]),
+      rainChance: d.precipitation_probability_max?.[i] ?? null,
+      rain: d.precipitation_sum?.[i] ?? null,
+      wind: Math.round(d.wind_speed_10m_max?.[i] ?? 0),
+    })),
+  };
+}
+
 export function readWeatherCache() {
   const cached = readJSON(CACHE_KEY);
   if (cached && Date.now() - cached.fetchedAt < CACHE_TTL) return cached;

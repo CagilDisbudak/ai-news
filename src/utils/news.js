@@ -127,10 +127,11 @@ function termRegex(word, exact) {
   return termCache.get(key);
 }
 
+// `dot`: etiketin önündeki küçük kare (renk tek başına anlam taşımaz, etiket metni her zaman yazılır)
 export const SENTIMENT_META = {
-  positive: { label: 'Pozitif', className: 'text-green-700 border-green-300 bg-green-50 dark:text-green-400 dark:bg-green-900/20 dark:border-green-800' },
-  negative: { label: 'Negatif', className: 'text-red-700 border-red-300 bg-red-50 dark:text-red-400 dark:bg-red-900/20 dark:border-red-800' },
-  neutral: { label: 'Nötr', className: 'text-gray-600 border-gray-300 bg-gray-50 dark:text-gray-400 dark:bg-gray-800 dark:border-gray-700' },
+  positive: { label: 'Pozitif', dot: 'bg-hl', className: 'text-black border-black dark:text-white dark:border-gray-300' },
+  negative: { label: 'Negatif', dot: 'bg-accent-500', className: 'text-black border-black dark:text-white dark:border-gray-300' },
+  neutral: { label: 'Nötr', dot: 'bg-gray-400', className: 'text-gray-600 border-gray-300 dark:text-gray-400 dark:border-gray-700' },
 };
 
 export function analyzeSentiment(title, body = '') {
