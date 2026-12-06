@@ -1,69 +1,55 @@
-import React, { useState, useEffect } from 'react';
-import { TrendingUp, TrendingDown } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
+import { useMarket } from '../context/MarketContext';
+import { formatNumber, formatPercent } from '../utils/format';
 
-const CurrencyTicker = () => {
-    const [rates, setRates] = useState(null);
-    const [goldPrice, setGoldPrice] = useState(null);
+function TickerItem({ quote }) {
+  const dir = quote.change == null ? 0 : quote.change > 0.005 ? 1 : quote.change < -0.005 ? -1 : 0;
+  const Icon = dir > 0 ? TrendingUp : dir < 0 ? TrendingDown : Minus;
+  const color = dir > 0 ? 'text-green-400 dark:text-green-700' : dir < 0 ? 'text-red-400 dark:text-red-600' : 'opacity-60';
+  const digits = quote.value >= 1000 ? 0 : quote.value >= 100 ? 2 : 4;
 
-    useEffect(() => {
-        const fetchRates = async () => {
-            try {
-                const res = await fetch('https://api.exchangerate-api.com/v4/latest/USD');
-                const data = await res.json();
-                if (data && data.rates) {
-                    setRates(data.rates);
-                }
-            } catch (err) {
-                console.error('Currency fetch error:', err);
-            }
-        };
+  return (
+    <span className="flex items-center gap-2 px-5 py-1.5 whitespace-nowrap text-xs font-mono tracking-wide">
+      <span className="font-bold">{quote.label}</span>
+      <span className="opacity-90 tabular">
+        {quote.unit === '$' ? '$' : ''}
+        {formatNumber(quote.value, { maxDigits: digits, minDigits: Math.min(2, digits) })}
+        {quote.unit === '₺' ? ' ₺' : ''}
+      </span>
+      {quote.change != null && (
+        <span className={`flex items-center gap-0.5 tabular ${color}`}>
+          <Icon size={11} aria-hidden="true" />
+          {formatPercent(quote.change)}
+        </span>
+      )}
+    </span>
+  );
+}
 
-        // Fetch gold price from a free API
-        const fetchGold = async () => {
-            try {
-                const res = await fetch('https://api.metalpriceapi.com/v1/latest?api_key=demo&base=USD&currencies=XAU');
-                const data = await res.json();
-                if (data && data.rates && data.rates.XAU) {
-                    setGoldPrice((1 / data.rates.XAU).toFixed(2));
-                }
-            } catch (err) {
-                // Gold API might fail with demo key, use approximate
-                setGoldPrice('2.350');
-            }
-        };
+export default function CurrencyTicker() {
+  const { quotes, status } = useMarket();
 
-        fetchRates();
-        fetchGold();
-    }, []);
+  if (status === 'loading' && quotes.length === 0) {
+    return <div className="h-[30px] bg-black dark:bg-white" aria-hidden="true" />;
+  }
+  if (quotes.length === 0) return null;
 
-    if (!rates) return null;
-
-    const usdTry = rates.TRY?.toFixed(2);
-    const eurTry = (rates.TRY / rates.EUR)?.toFixed(2);
-    const gbpTry = (rates.TRY / rates.GBP)?.toFixed(2);
-
-    const items = [
-        { label: 'USD/TRY', value: usdTry, icon: <TrendingUp size={12} /> },
-        { label: 'EUR/TRY', value: eurTry, icon: <TrendingUp size={12} /> },
-        { label: 'GBP/TRY', value: gbpTry, icon: <TrendingDown size={12} /> },
-        { label: 'ALTIN (USD)', value: `$${goldPrice || '—'}`, icon: <TrendingUp size={12} /> },
-    ];
-
-    return (
-        <div className="bg-black text-white dark:bg-white dark:text-black overflow-hidden">
-            <div className="ticker-wrap">
-                <div className="ticker-content flex animate-ticker">
-                    {[...items, ...items, ...items].map((item, i) => (
-                        <div key={i} className="flex items-center gap-2 px-6 py-1.5 whitespace-nowrap text-xs font-mono tracking-wide">
-                            <span className="font-bold">{item.label}</span>
-                            <span className="opacity-80">{item.value}</span>
-                            <span className="opacity-60">{item.icon}</span>
-                        </div>
-                    ))}
-                </div>
-            </div>
-        </div>
-    );
-};
-
-export default CurrencyTicker;
+  return (
+    <Link
+      to="/finans"
+      className="block bg-black text-white dark:bg-white dark:text-black overflow-hidden ticker-wrap"
+      aria-label="Canlı piyasa verileri — Finans Merkezine git"
+    >
+      <div className="flex w-max animate-ticker">
+        {[0, 1].map((copy) => (
+          <div key={copy} className="flex" aria-hidden={copy === 1}>
+            {quotes.map((q) => (
+              <TickerItem key={`${copy}-${q.key}`} quote={q} />
+            ))}
+          </div>
+        ))}
+      </div>
+    </Link>
+  );
+}

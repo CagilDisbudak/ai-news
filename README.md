@@ -1,78 +1,223 @@
-# 🗞️ The AI News - Modern Editoryal Haber Portalı
+<div align="center">
 
-![AI News Header](https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&q=80&w=1200)
+# 🗞️ The AI News
 
-## 🌐 Canlı Demo
-**Uygulamayı buradan inceleyebilirsiniz:** [https://cagildisbudak.github.io/ai-news/](https://cagildisbudak.github.io/ai-news/)
+**Yapay zeka destekli, editoryal tasarımlı yeni nesil haber portalı**
 
----
+19 kaynaktan canlı haberler · Almanca ve İngilizce haberlerin otomatik Türkçe çevirisi · okuma modu ve videolar<br/>
+canlı piyasa verileri ve Monte Carlo senaryoları · spor istatistikleri ve sezon sonu tahminleri
 
-**The AI News**, "The Times" estetiğini modern teknolojiyle birleştiren, yapay zeka destekli ve gerçek zamanlı veri akışına sahip yeni nesil bir haber portalıdır. 
+[![Canlı Demo](https://img.shields.io/badge/Canlı_Demo-cagildisbudak.github.io%2Fai--news-000000?style=for-the-badge)](https://cagildisbudak.github.io/ai-news/)
 
-Sadece bir haber sitesi değil, aynı zamanda kapsamlı bir **Finans Merkezi** ve **Yapay Zeka Asistanı** içeren dijital bir ekosistemdir.
+![React](https://img.shields.io/badge/React_18-20232A?logo=react&logoColor=61DAFB)
+![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-0F172A?logo=tailwindcss&logoColor=38BDF8)
+![Vitest](https://img.shields.io/badge/testler-Vitest-6E9F18?logo=vitest&logoColor=white)
+![Lisans: MIT](https://img.shields.io/badge/Lisans-MIT-yellow.svg)
 
----
+<img src="docs/media/home.gif" alt="The AI News ana sayfa: manşetler, son dakika şeridi, gündem etiketleri ve karanlık tema" width="860" />
 
-## 🌟 Öne Çıkan Özellikler
-
-### 🗞️ Akıllı Haber Deneyimi
-- **Çoklu Kaynak Entegrasyonu:** Webrazzi, Bloomberg HT, BBC Türkçe, Ajansspor, ASpor, NTV Spor, NASA ve UzmanCoin gibi devlerden anlık veri çekimi.
-- **AI Çeviri Modülü:** Yabancı kaynaklı (NASA vb.) haberleri tek tıkla Türkçeye çeviren MyMemory API entegreli yapay zeka sistemi.
-- **Editoryal Tasarım:** Playfair Display ve Lora fontlarıyla zenginleştirilmiş, klasik gazete prestijine sahip modern UI.
-- **Sonsuz Kaydırma (Infinite Scroll):** Sayfa sonuna gelindiğinde otomatik yüklenen kesintisiz haber akışı.
-- **Akıllı Arama:** Başlıklar arasında anlık, performanslı client-side filtreleme.
-
-### 📈 Profesyonel Finans Merkezi
-- **Canlı Dashboard:** USD, EUR, Altın, Gümüş ve Bitcoin kurlarını saniyelik takip edin.
-- **İnteraktif Grafikler:** Recharts tabanlı, zaman aralığı seçilebilen ve geçmiş veri simülasyonu yapan gelişmiş grafik arayüzü.
-- **AI Tahmin Analizi:** Grafik trendlerini inceleyerek gelecek 7 gün için eğilim analizi yapan akıllı algoritma.
-- **Kapsamlı Dönüştürücü:** Tüm para birimleri, değerli metaller ve kripto varlıklar arasında anlık çapraz çevrim.
-
-### 🛠️ Teknik Detaylar
-- **Framework:** React + Vite
-- **Styling:** Tailwind CSS (Custom Typography & Dark Mode)
-- **State Management:** React Hooks & Context API
-- **Charts:** Recharts
-- **Icons:** Lucide-react
-- **APIs:** rss2json, ExchangeRate-API, CoinGecko, MyMemory Translation, OpenWeatherMap
+</div>
 
 ---
 
-## 🚀 Hızlı Başlangıç
+## İçindekiler
 
-Projeyi lokalinizde çalıştırmak için şu adımları izleyin:
-
-1. **Depoyu Klonlayın:**
-   ```bash
-   git clone https://github.com/kullaniciadi/ai-news-portal.git
-   ```
-
-2. **Bağımlılıkları Kurun:**
-   ```bash
-   npm install
-   ```
-
-3. **Geliştirme Sunucusunu Başlatın:**
-   ```bash
-   npm run dev
-   ```
+- [Öne Çıkanlar](#-öne-çıkanlar)
+- [Haber Deneyimi](#️-haber-deneyimi)
+- [Çok Dilli Haberler ve Otomatik Çeviri](#-çok-dilli-haberler-ve-otomatik-çeviri)
+- [Okuma Modu ve Videolar](#-okuma-modu-ve-videolar)
+- [Spor Merkezi ve Tahminler](#-spor-merkezi-ve-tahminler)
+- [Finans Merkezi](#-finans-merkezi)
+- [AI Asistan](#-ai-asistan)
+- [Teknik Yapı](#️-teknik-yapı)
+- [Kurulum](#-kurulum)
+- [Lisans](#-lisans)
 
 ---
 
-## 🎨 Tasarım Felsefesi
+## ✨ Öne Çıkanlar
 
-Proje, **"Bilgi Prestijdir"** mottosuyla geliştirilmiştir. Siyah-beyazın asaletini, modern kart tasarımları ve mikro-animasyonlarla birleştirerek kullanıcıyı yormayan, okuma odaklı bir deneyim sunar. 
+| | |
+| --- | --- |
+| 📰 **19 kaynak** | NTV, BBC Türkçe, Bloomberg HT, Webrazzi, Tagesschau, Der Spiegel, DW, heise, kicker, NASA ve daha fazlası |
+| 🌍 **Otomatik çeviri** | Almanca ve İngilizce haberler akışta ve haber sayfasında Türkçe görünür; orijinaline tek tıkla dönülür |
+| 📖 **Okuma modu** | Yalnızca özet paylaşan kaynaklarda haberin tamamı görselleri ve videolarıyla birlikte burada açılır |
+| ⚽ **Spor analitiği** | 9 lig: canlı skorlar, puan durumu, gol/asist krallığı, kaleciler, takım ve oyuncu sayfaları |
+| 🔮 **Tahmin motorları** | Poisson maç tahmini, 4.000 sezon simülasyonu, oyuncu projeksiyonları, finans senaryoları |
+| 🤖 **AI asistan** | "100 dolar kaç TL?", "Şampiyon kim olur?", "Ankara hava durumu" gibi sorulara canlı veriyle yanıt |
+| ⚡ **Sunucusuz** | API anahtarı veya backend gerekmez; GitHub Pages üzerinde statik olarak çalışır |
 
-- **Dark Mode:** Göz yormayan, tamamen optimize edilmiş karanlık tema.
-- **Responsive:** Mobilden masaüstüne her cihazda mükemmel okuma deneyimi.
-- **Typography:** Serif ve Sans-serif dengesiyle oluşturulmuş hiyerarşik yapı.
+---
+
+## 🗞️ Haber Deneyimi
+
+- **Manşet düzeni:** son dakika şeridi, gündemdeki konular ve sonsuz kaydırma
+- **Akıllı arama:** Türkçe karakter ve büyük/küçük harf duyarsız; çevrilmiş metinlerde de arar (`/` kısayolu)
+- **Paylaşılabilir filtreler:** kategori, kaynak, dil ve arama URL'de tutulur (`#/?kategori=dünya&dil=yabanci`)
+- **AI özeti:** uzun haberlerde 3 maddelik çıkarımsal özet (Türkçe kök bulma ile TextRank benzeri)
+- **Duygu analizi ve Sakin Mod:** her habere Pozitif/Nötr/Negatif etiketi; olumsuz haberleri gizleyebilirsiniz
+- **Clickbait Kalkanı:** "SON DAKİKA:", "İşte detaylar", "Görenler şaşkına döndü" gibi kalıpları sadeleştirir
+- **Sesli dinleme:** Web Speech API ile Türkçe, Almanca veya İngilizce okuma
+- **Kişisel:** haber kaydetme, okundu işareti, yazı boyutu ayarı, karanlık tema
+- **Dayanıklılık:** önbellek sayesinde anında açılış, çevrimdışı uyarısı, otomatik yenileme ("5 yeni haber" bildirimi)
+
+<div align="center">
+<img src="docs/media/mobile.png" alt="Mobil görünüm: ana sayfa, sezon tahmini ve finans merkezi" width="760" />
+</div>
+
+---
+
+## 🌍 Çok Dilli Haberler ve Otomatik Çeviri
+
+Almanca (Tagesschau, Der Spiegel, Deutsche Welle, heise online, kicker) ve İngilizce (NASA) kaynaklar akışta doğrudan Türkçe görünür.
+
+- **Toplu çeviri:** onlarca başlık ve özet tek istekte çevrilir; kaynak dil otomatik tespit edilir
+- **Yapıyı koruyan makale çevirisi:** paragraflar, ara başlıklar, listeler ve görsel altyazıları ayrı ayrı çevrilir; görseller ve videolar yerinde kalır
+- **Türkçe analiz:** duygu analizi ve etiketler, çeviriden sonra Türkçe metin üzerinden yeniden hesaplanır
+- **Kalıcı önbellek:** aynı metin bir daha çevrilmez
+- **Kontrol sizde:** "Otomatik Çeviri" ve "Yabancı Basın" filtreleri; haber sayfasında "Orijinal" düğmesi
+
+<div align="center">
+<img src="docs/media/translate.gif" alt="Almanca haberlerin otomatik Türkçe çevirisi, çevirinin açılıp kapatılması ve çevrilmiş haber sayfası" width="800" />
+</div>
+
+---
+
+## 📖 Okuma Modu ve Videolar
+
+- **Okuma modu:** "Tamamını oku" düğmesi haberin kaynağındaki tam metni getirir. Asıl makale; menüler, reklamlar ve diğer gürültüden **Mozilla Readability** (Firefox Okuma Modu'nun algoritması) ile ayıklanır ve DOMPurify ile temizlenir.
+- **Videolar:**
+  - Sayfadaki HLS (m3u8), MP4 ve YouTube videoları otomatik bulunur
+  - HLS akışları Safari'de yerel olarak, diğer tarayıcılarda hls.js ile oynatılır
+  - **Video** kategorisi DW Türkçe, Euronews Türkçe ve TRT Haber'in son videolarını gizlilik dostu YouTube oynatıcısıyla sunar
+- Okuma modu içeriği her zaman kaynak adı ve orijinal sayfa bağlantısıyla gösterilir.
+
+<div align="center">
+<img src="docs/media/reader-video.gif" alt="Okuma modu: haberin tamamı ve içindeki videonun oynatılması" width="800" />
+</div>
+
+---
+
+## ⚽ Spor Merkezi ve Tahminler
+
+**9 lig:** Süper Lig, Şampiyonlar Ligi, Avrupa Ligi, Konferans Ligi, Premier Lig, La Liga, Bundesliga, Serie A, Ligue 1
+
+- **Maçlar:** canlı skorlar (30 sn'de bir yenilenir), gol ve kart dakikaları, son 5 maç formu
+- **Puan durumu:** Şampiyonlar Ligi, Avrupa ve küme düşme bölgeleri renkli
+- **Oyuncu istatistikleri:** gol krallığı, asist krallığı, kaleciler (kurtarış, kurtarış oranı, gol yemediği maç)
+- **Takım sayfaları:** kadro ve oyuncu istatistikleri, sakatlar, son maçlar, kalan her maç için kazanma olasılığı
+- **Oyuncu sayfaları:** dakika, şut, pas, top kapma, kalecilik istatistikleri; 90 dakika başına değerler
+
+**Tahmin motorları**
+
+| Model | Yöntem |
+| --- | --- |
+| Maç tahmini | Hücum/savunma güçleri + saha avantajı + Poisson (Dixon-Coles): kazanma olasılıkları, xG, 2.5 üst/alt, karşılıklı gol, olası skorlar |
+| Sezon sonu | Kalan tüm maçlar 4.000 kez simüle edilir: beklenen puan (%80 aralık), şampiyonluk, Avrupa ve küme düşme olasılıkları |
+| Krallıklar | Maç başı katkı, küçültme (shrinkage) ve forma şansıyla gol/asist projeksiyonu ve krallık olasılığı |
+| Kaleciler | Kalan her maçta rakibin beklenen golünden gol yememe ve kurtarış projeksiyonu |
+
+<div align="center">
+<img src="docs/media/sports.gif" alt="Spor merkezi: canlı maçlar, AI tahmin, puan durumu, gol krallığı, sezon tahmini ve takım sayfası" width="800" />
+</div>
+
+---
+
+## 📈 Finans Merkezi
+
+- **Anlık kotasyonlar:** USD, EUR ve GBP/TRY, **gram altın**, ons altın, gümüş, Bitcoin, Ethereum; günlük ve 24 saatlik değişimle
+- **Grafik:** gerçek geçmiş veri (1H–1Y), trend projeksiyonu ve %95 güven bandı
+- **AI teknik analiz:** RSI(14), hareketli ortalamalar, volatilite
+- **AI senaryo tahmini:** 1 yıllık gerçek günlük getirilerle tarihsel bootstrap Monte Carlo. 7/30/90/180 gün için medyan, %80 aralık, yükselme olasılığı, iyi ve kötü senaryolar
+- **Dönüştürücü:** 160+ para birimi, altın ve kripto; Türkçe (`1.250,50`) ve İngilizce (`1,250.50`) sayı biçimleri
+
+<div align="center">
+<img src="docs/media/finance.gif" alt="Finans merkezi: kotasyonlar, grafik aralıkları ve Monte Carlo senaryo tahmini" width="800" />
+</div>
+
+---
+
+## 🤖 AI Asistan
+
+Sağ alttaki asistan sitenin bütün veri kaynaklarına bağlıdır:
+
+- **Haber:** "son haberler", "Bitcoin hakkında", "gündemde ne var?"; haber sayfasında "özetle" veya "benzer haberler"
+- **Piyasa:** "100 dolar kaç TL?", "1.500 euro kaç lira", "gram altın ne kadar?"
+- **Spor:** "Süper Lig puan durumu", "gol krallığı", "Galatasaray maçı ne zaman?", "Premier Lig şampiyon kim olur?"
+- **Hava:** "İzmir hava durumu"
+
+<div align="center">
+<img src="docs/media/assistant.gif" alt="AI asistan: döviz çevirisi, sezon sonu tahmini ve hava durumu yanıtları" width="800" />
+</div>
+
+---
+
+## 🛠️ Teknik Yapı
+
+| Katman | Teknoloji |
+| --- | --- |
+| Arayüz | React 18, React Router (HashRouter), Tailwind CSS + Typography |
+| Grafik | Recharts (yalnızca Finans sayfasında yüklenir) |
+| Okuma modu | Mozilla Readability, hls.js (ikisi de yalnızca gerektiğinde yüklenir) |
+| Güvenlik | DOMPurify ile HTML temizleme (XSS koruması) |
+| Kalite | Vitest (100+ birim testi, canlı API duman testleri), ESLint 9, GitHub Actions |
+
+```
+src/
+├── config/        # Haber kaynakları ve kategoriler
+├── context/       # Haber, piyasa, tercih ve çeviri durumu
+├── services/      # RSS/Atom, piyasa, ESPN, hava, çeviri, okuma modu istemcileri
+├── utils/         # Haber işleme, özetleme, maç/sezon/oyuncu tahminleri, finans senaryoları, asistan
+├── hooks/         # useAsync, useWeather, useSpeech, useDocumentTitle
+├── components/    # Navbar, NewsCard, VideoPlayer, ChatWidget, spor bileşenleri…
+└── pages/         # Home, NewsDetail, Finance, Sports, Team, Player, Saved, NotFound
+```
+
+### Veri Kaynakları (anahtarsız)
+
+| Alan | Kaynak |
+| --- | --- |
+| Haberler | rss2json; başarısız olursa ham RSS/Atom tarayıcıda ayrıştırılır |
+| Çeviri | Google Translate istemci uç noktası; yedek: MyMemory |
+| Okuma modu / yedek erişim | Jina Reader (doğrudan erişilemeyen kaynaklar için vekil) |
+| Piyasa | ExchangeRate-API, Frankfurter (ECB), CoinGecko, Gold-API |
+| Spor | ESPN |
+| Hava | Open-Meteo, BigDataCloud |
+
+> **Not:** Reklam engelleyici veya ağ filtresi bir kaynağı engellerse (ör. ESPN), uygulama aynı veriyi otomatik olarak okuyucu vekil üzerinden alır.
+
+---
+
+## 🚀 Kurulum
+
+```bash
+git clone https://github.com/CagilDisbudak/ai-news.git
+cd ai-news
+npm install
+npm run dev        # http://localhost:5173/ai-news/
+```
+
+| Komut | Açıklama |
+| --- | --- |
+| `npm run dev` | Geliştirme sunucusu |
+| `npm run build` | Üretim derlemesi (`dist/`) |
+| `npm run preview` | Derlemeyi yerelde önizleme |
+| `npm run lint` | ESLint |
+| `npm test` | Birim testleri |
+| `npm run test:live` | Gerçek API'lere bağlanan duman testi (ağ gerektirir) |
+| `npm run check` | Lint + test + build |
+| `npm run deploy` | Kontrollerden geçerse GitHub Pages'e yayınlar |
 
 ---
 
 ## ⚖️ Yasal Uyarı
 
-Bu projedeki Finans Merkezi bölümünde sunulan tüm analizler ve "AI Tahminleri" tamamen simülasyon amaçlıdır. **Kesinlikle yatırım tavsiyesi değildir.** Haber içerikleri ilgili RSS kaynaklarının sorumluluğundadır.
+- Finans projeksiyonları, senaryo tahminleri ve maç/sezon tahminleri istatistiksel modellerdir; **yatırım veya bahis tavsiyesi değildir**.
+- Haber içerikleri ve okuma modunda gösterilen metinler ilgili yayıncılara aittir ve kaynak bağlantısıyla sunulur.
 
----
+## 📄 Lisans
 
-*Geleceğin haber portalını bugün deneyimleyin.* 📰✨
+[MIT](LICENSE) © 2026 Cagil Disbudak
+
+<div align="center"><sub><i>Bilgi prestijdir.</i> 📰</sub></div>

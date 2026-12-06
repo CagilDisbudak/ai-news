@@ -3,102 +3,143 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
   body {
     @apply antialiased;
+  }
+  ::selection {
+    @apply bg-black text-white;
+  }
+  .dark ::selection {
+    @apply bg-white text-black;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-black dark:outline-white;
+    outline-style: solid;
   }
 }
 
 @layer components {
-  /* Filter Buttons Editorial Style */
+  /* Kategori bağlantıları (editoryal) */
   .filter-btn {
-    @apply px-3 py-2 text-xs font-semibold uppercase tracking-wider transition-all text-gray-500 bg-transparent border-b-2 border-transparent;
+    @apply whitespace-nowrap px-3 py-2 text-xs font-semibold uppercase tracking-wider transition-colors text-gray-500 dark:text-gray-400 border-b-2 border-transparent;
   }
-  .dark .filter-btn {
-    @apply text-gray-400;
-  }
-  .filter-btn:hover {
-    @apply text-black border-black;
-  }
-  .dark .filter-btn:hover {
-    @apply text-white border-white;
-  }
+  .filter-btn:hover,
   .filter-btn.active {
-    @apply text-black border-black;
-  }
-  .dark .filter-btn.active {
-    @apply text-white border-white;
+    @apply text-black border-black dark:text-white dark:border-white;
   }
 
-  /* Filter Buttons Mobile */
-  .filter-btn-mobile {
-    @apply block px-3 py-3 text-base font-semibold uppercase tracking-wider text-left transition-all text-gray-600 bg-transparent w-full border-b border-gray-100;
+  .chip {
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 text-xs font-semibold border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 transition-colors hover:border-black hover:text-black dark:hover:border-white dark:hover:text-white;
   }
-  .dark .filter-btn-mobile {
-    @apply text-gray-400 border-gray-800;
-  }
-  .filter-btn-mobile:hover, .filter-btn-mobile.active {
-    @apply text-black bg-gray-50;
-  }
-  .dark .filter-btn-mobile:hover, .dark .filter-btn-mobile.active {
-    @apply text-white bg-gray-900;
+  .chip.active {
+    @apply bg-black text-white border-black dark:bg-white dark:text-black dark:border-white;
   }
 
-  /* Editorial Card Styling */
-  .news-card {
-    @apply transition-all duration-300 border-b border-gray-300 dark:border-dark-border pb-6;
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-black text-white dark:bg-white dark:text-black font-bold uppercase tracking-widest text-xs hover:opacity-80 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed;
   }
-  .news-card:hover {
-    @apply opacity-80;
+  .btn-outline {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 border-2 border-black dark:border-white text-black dark:text-white font-bold uppercase tracking-widest text-xs hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition-colors disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+  .icon-btn {
+    @apply inline-flex items-center justify-center p-2 text-black dark:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors disabled:opacity-40;
   }
 
-  /* Minimal Badge */
+  .panel {
+    @apply bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border;
+  }
+  .panel-title {
+    @apply text-sm font-serif font-bold uppercase tracking-widest text-black dark:text-white;
+  }
+
+  .input {
+    @apply w-full bg-white dark:bg-dark-bg border border-gray-300 dark:border-gray-700 text-black dark:text-white px-3 py-2.5 focus:outline-none focus:border-black dark:focus:border-white transition-colors;
+  }
+
   .ai-badge {
     @apply bg-black text-white px-2 py-1 text-xs font-bold uppercase tracking-widest border border-black dark:bg-white dark:text-black dark:border-white;
   }
 
-  /* Editorial Drop Cap for Content */
-  .drop-cap > div > p:first-child::first-letter {
+  .skeleton {
+    @apply bg-gray-200 dark:bg-gray-800;
+    background-image: linear-gradient(90deg, transparent 0, rgba(255, 255, 255, 0.45) 50%, transparent 100%);
+    background-size: 400px 100%;
+    background-repeat: no-repeat;
+    animation: shimmer 1.4s linear infinite;
+  }
+  .dark .skeleton {
+    background-image: linear-gradient(90deg, transparent 0, rgba(255, 255, 255, 0.06) 50%, transparent 100%);
+  }
+
+  /* Haber metninde editoryal büyük ilk harf */
+  .drop-cap > p:first-of-type::first-letter {
     float: left;
-    font-size: 4.5rem;
+    font-size: 4.2em;
     line-height: 0.8;
-    padding-top: 4px;
-    padding-right: 8px;
-    padding-left: 3px;
-    font-family: 'Playfair Display', serif;
+    padding: 0.08em 0.1em 0 0;
+    font-family: 'Playfair Display', Georgia, serif;
     font-weight: 700;
-    color: #000;
-  }
-  .dark .drop-cap > div > p:first-child::first-letter {
-    color: #fff;
+    @apply text-black dark:text-white;
   }
 }
 
-/* Ticker Animation */
+@layer utilities {
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .text-balance {
+    text-wrap: balance;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+  100% {
+    background-position: calc(100% + 400px) 0;
+  }
+}
+
+/* Kur bandı: içerik iki kez basılır, %50 kaydırılır -> kesintisiz döngü */
 @keyframes ticker-scroll {
-  0% { transform: translateX(0); }
-  100% { transform: translateX(-33.333%); }
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
 }
-
 .animate-ticker {
-  animation: ticker-scroll 30s linear infinite;
+  animation: ticker-scroll 45s linear infinite;
+}
+.ticker-wrap:hover .animate-ticker,
+.ticker-wrap:focus-within .animate-ticker {
+  animation-play-state: paused;
 }
 
-.ticker-wrap {
-  overflow: hidden;
-  width: 100%;
-}
-
-/* Line clamp utilities */
-.line-clamp-2 {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.line-clamp-3 {
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .animate-ticker {
+    animation: none;
+  }
+  .ticker-wrap {
+    overflow-x: auto;
+  }
 }

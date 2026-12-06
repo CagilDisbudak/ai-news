@@ -1,0 +1,113 @@
+import { useMemo, useState } from 'react';
+import { Dices } from 'lucide-react';
+import useAsync from '../hooks/useAsync';
+import { CHART_ASSETS, fetchHistory } from '../services/marketService';
+import { monteCarloForecast, stepsForDays } from '../utils/forecast';
+import { formatNumber, formatPercent } from '../utils/format';
+
+const HORIZONS = [7, 30, 90, 180];
+
+const change = (value, base) => ((value - base) / base) * 100;
+
+function Tile({ label, value, sub, tone }) {
+  const color = tone === 'up' ? 'text-green-700 dark:text-green-400' : tone === 'down' ? 'text-red-700 dark:text-red-400' : 'text-gray-500';
+  return (
+    <div className="border border-gray-200 dark:border-dark-border p-3">
+      <dt className="text-[10px] font-bold uppercase tracking-widest text-gray-500">{label}</dt>
+      <dd className="font-mono font-bold text-lg text-black dark:text-white tabular mt-1">{value}</dd>
+      {sub && <dd className={`text-[11px] font-mono ${color}`}>{sub}</dd>}
+    </div>
+  );
+}
+
+/** Tarihsel bootstrap Monte Carlo ile 7-180 günlük fiyat senaryoları */
+export default function ScenarioPanel({ asset }) {
+  const meta = CHART_ASSETS.find((a) => a.code === asset) || CHART_ASSETS[0];
+  const history = useAsync((signal) => fetchHistory(asset, '1Y', { signal }), `${asset}:1Y`);
+  const [days, setDays] = useState(30);
+
+  const forecast = useMemo(
+    () => (history.data ? monteCarloForecast(history.data.map((p) => p.value), stepsForDays(days, meta.kind), { window: 250 }) : null),
+    [history.data, days, meta.kind]
+  );
+
+  const f = forecast;
+  const span = f ? f.p95 - f.p5 || 1 : 1;
+  const pos = (v) => `${Math.min(100, Math.max(0, ((v - f.p5) / span) * 100))}%`;
+  const fmt = (v) => formatNumber(v);
+
+  return (
+    <section className="panel p-5 md:p-6" aria-labelledby="scenario-title">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+        <h2 id="scenario-title" className="panel-title flex items-center gap-2">
+          <Dices size={16} /> AI Senaryo Tahmini · {meta.label}
+        </h2>
+        <div className="flex border border-gray-200 dark:border-dark-border" role="group" aria-label="Tahmin ufku">
+          {HORIZONS.map((d) => (
+            <button
+              key={d}
+              type="button"
+              onClick={() => setDays(d)}
+              aria-pressed={days === d}
+              className={`px-3 py-1.5 text-xs font-bold uppercase tracking-widest transition-colors ${
+                days === d ? 'bg-black text-white dark:bg-white dark:text-black' : 'text-gray-600 dark:text-gray-400 hover:text-black dark:hover:text-white'
+              }`}
+            >
+              {d} gün
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {history.status === 'loading' && <div className="skeleton h-40" />}
+      {history.status === 'error' && <p className="text-sm text-gray-500 font-mono">Senaryo için 1 yıllık geçmiş veri şu an alınamadı.</p>}
+      {history.status === 'ready' && !f && <p className="text-sm text-gray-500">Senaryo üretmek için yeterli geçmiş veri yok.</p>}
+
+      {f && (
+        <>
+          <div className="mb-6">
+            <div className="flex items-baseline gap-3 flex-wrap">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-gray-500">{days} gün sonra medyan beklenti</span>
+              <span className="font-serif font-black text-3xl text-black dark:text-white tabular">{fmt(f.median)}</span>
+              <span className={`font-mono text-sm ${f.median >= f.last ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}>
+                {formatPercent(change(f.median, f.last))}
+              </span>
+            </div>
+
+            {/* Olasılık aralığı görseli: %5–%95 bandı, %25–%75 koyu, medyan ve bugünkü fiyat işaretli */}
+            <div className="relative h-10 mt-5" aria-hidden="true">
+              <div className="absolute top-4 left-0 right-0 h-2 bg-gray-200 dark:bg-gray-800" />
+              <div className="absolute top-4 h-2 bg-gray-400 dark:bg-gray-600" style={{ left: pos(f.p10), width: `calc(${pos(f.p90)} - ${pos(f.p10)})` }} />
+              <div className="absolute top-4 h-2 bg-black dark:bg-white" style={{ left: pos(f.p25), width: `calc(${pos(f.p75)} - ${pos(f.p25)})` }} />
+              <div className="absolute top-2 h-6 w-0.5 bg-accent-500" style={{ left: pos(f.last) }} title="Bugün" />
+              <span className="absolute -top-1 text-[9px] font-bold uppercase text-accent-500 -translate-x-1/2" style={{ left: pos(f.last) }}>
+                Bugün
+              </span>
+              <span className="absolute top-7 left-0 text-[10px] font-mono text-gray-500">{fmt(f.p5)}</span>
+              <span className="absolute top-7 right-0 text-[10px] font-mono text-gray-500">{fmt(f.p95)}</span>
+            </div>
+          </div>
+
+          <dl className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <Tile label="Yükselme olasılığı" value={`%${Math.round(f.probUp * 100)}`} sub={f.probUp >= 0.5 ? 'yükseliş ağırlıklı' : 'düşüş ağırlıklı'} tone={f.probUp >= 0.5 ? 'up' : 'down'} />
+            <Tile label="%80 aralık" value={`${fmt(f.p10)} – ${fmt(f.p90)}`} sub={`${formatPercent(change(f.p10, f.last), 1)} / ${formatPercent(change(f.p90, f.last), 1)}`} />
+            <Tile label="Kötü senaryo (%5)" value={fmt(f.p5)} sub={formatPercent(change(f.p5, f.last))} tone="down" />
+            <Tile label="İyi senaryo (%95)" value={fmt(f.p95)} sub={formatPercent(change(f.p95, f.last))} tone="up" />
+          </dl>
+
+          <p className="mt-5 text-sm font-editorial text-gray-700 dark:text-gray-300 leading-relaxed">
+            Son {f.sampleSize} işlem gününün gerçek günlük hareketleri 4.000 kez rastgele yeniden örneklendi. Buna göre {meta.label} {days} gün sonra %80 olasılıkla{' '}
+            <b>
+              {fmt(f.p10)} – {fmt(f.p90)}
+            </b>{' '}
+            aralığında olacak; bugünkü seviyenin üzerinde kapanma olasılığı <b>%{Math.round(f.probUp * 100)}</b>. Günlük oynaklık ~%{(f.dailyVol * 100).toFixed(2)}.
+          </p>
+          <p className="mt-3 text-[10px] text-gray-500 leading-relaxed">
+            Yöntem: tarihsel bootstrap Monte Carlo (gerçek getirilerin kalın kuyrukları korunur); kısa dönem trendi abartmamak için ortalama getiri yarıya çekilir.
+            Olası bir senaryo dağılımıdır, kesin tahmin veya yatırım tavsiyesi değildir.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}

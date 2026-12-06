@@ -1,244 +1,300 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Trophy, Zap, TrendingUp, BarChart3, Search } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { BarChart3, CalendarDays, ChevronLeft, ChevronRight, ListOrdered, RefreshCw, Sparkles, Trophy, Users, Zap } from 'lucide-react';
+import PageHeader from '../components/PageHeader';
+import NewsCard from '../components/NewsCard';
+import MatchCard from '../components/sports/MatchCard';
+import StandingsTable from '../components/sports/StandingsTable';
+import Predictor from '../components/sports/Predictor';
+import LeadersPanel from '../components/sports/LeadersPanel';
+import SeasonProjection from '../components/sports/SeasonProjection';
+import { LoadError } from '../components/sports/ui';
+import { useNews } from '../context/NewsContext';
+import useAsync from '../hooks/useAsync';
+import useDocumentTitle from '../hooks/useDocumentTitle';
+import { fetchScoreboard, fetchStandings, LEAGUES } from '../services/sportsService';
+
+const DAY_OFFSETS = [-2, -1, 0, 1, 2];
+const TABS = [
+  { key: 'maclar', label: 'Maçlar', icon: CalendarDays },
+  { key: 'puan', label: 'Puan Durumu', icon: ListOrdered },
+  { key: 'oyuncular', label: 'Oyuncu İstatistikleri', icon: Users },
+  { key: 'tahmin', label: 'Sezon Tahmini', icon: BarChart3 },
+];
+
+const dayLabel = (offset) => {
+  if (offset === 0) return 'Bugün';
+  if (offset === -1) return 'Dün';
+  if (offset === 1) return 'Yarın';
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return d.toLocaleDateString('tr-TR', { weekday: 'short', day: 'numeric' });
+};
+const dateForOffset = (offset) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return d;
+};
+
+function Matches({ league, onPredict }) {
+  const [dayOffset, setDayOffset] = useState(0);
+  const [scores, setScores] = useState({ status: 'loading', events: [], updatedAt: null });
+  const [reload, setReload] = useState(0);
+
+  // Canlı maç varsa ya da 15 dk içinde başlayacak maç varsa 30 sn'de bir yenile
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer;
+    let lastEvents = [];
+    const needsPolling = (events) =>
+      events.some((e) => e.state === 'in' || (e.state === 'pre' && e.date - Date.now() < 15 * 60_000 && Date.now() - e.date < 3 * 3600_000));
+    const schedule = () => {
+      if (needsPolling(lastEvents)) timer = setTimeout(() => load(true), 30_000);
+    };
+    const load = async (silent) => {
+      if (!silent) setScores({ status: 'loading', events: [], updatedAt: null });
+      try {
+        const events = await fetchScoreboard(league.id, dateForOffset(dayOffset), { signal: controller.signal });
+        lastEvents = events;
+        setScores({ status: 'ready', events, updatedAt: Date.now() });
+        schedule();
+      } catch {
+        if (controller.signal.aborted) return;
+        if (silent) schedule(); // geçici ağ hatası canlı takibi sonlandırmasın
+        else setScores({ status: 'error', events: [], updatedAt: null });
+      }
+    };
+    load(false);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [league.id, dayOffset, reload]);
+
+  return (
+    <section aria-label="Maçlar">
+      <div className="flex items-center justify-between gap-2 mb-4 border-b-2 border-black dark:border-white pb-2">
+        <button type="button" onClick={() => setDayOffset((d) => Math.max(DAY_OFFSETS[0], d - 1))} disabled={dayOffset === DAY_OFFSETS[0]} className="icon-btn" aria-label="Önceki gün">
+          <ChevronLeft size={18} />
+        </button>
+        <div className="flex gap-1 overflow-x-auto no-scrollbar">
+          {DAY_OFFSETS.map((o) => (
+            <button
+              key={o}
+              type="button"
+              onClick={() => setDayOffset(o)}
+              aria-pressed={o === dayOffset}
+              className={`px-3 py-1.5 text-xs font-bold uppercase tracking-widest whitespace-nowrap transition-colors ${
+                o === dayOffset ? 'bg-black text-white dark:bg-white dark:text-black' : 'text-gray-500 hover:text-black dark:hover:text-white'
+              }`}
+            >
+              {dayLabel(o)}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => setDayOffset((d) => Math.min(DAY_OFFSETS[DAY_OFFSETS.length - 1], d + 1))}
+          disabled={dayOffset === DAY_OFFSETS[DAY_OFFSETS.length - 1]}
+          className="icon-btn"
+          aria-label="Sonraki gün"
+        >
+          <ChevronRight size={18} />
+        </button>
+      </div>
+
+      <div className="flex items-center justify-between mb-4 text-[11px] font-mono text-gray-500">
+        <span className="flex items-center gap-1.5 font-bold uppercase tracking-widest text-black dark:text-white">
+          <Trophy size={13} /> {league.name}
+        </span>
+        <button type="button" onClick={() => setReload((r) => r + 1)} className="flex items-center gap-1 hover:text-black dark:hover:text-white">
+          <RefreshCw size={11} className={scores.status === 'loading' ? 'animate-spin' : ''} />
+          {scores.updatedAt ? new Date(scores.updatedAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'Yenile'}
+        </button>
+      </div>
+
+      {scores.status === 'loading' && (
+        <div className="grid sm:grid-cols-2 gap-4">
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} className="skeleton h-32" />
+          ))}
+        </div>
+      )}
+      {scores.status === 'error' && <LoadError onRetry={() => setReload((r) => r + 1)} message="Skor servisine şu an ulaşılamıyor." />}
+      {scores.status === 'ready' && scores.events.length === 0 && (
+        <div className="panel p-10 text-center">
+          <p className="font-serif text-lg font-bold text-black dark:text-white mb-1">
+            {dayLabel(dayOffset)} {league.name} maçı yok
+          </p>
+          <p className="text-sm text-gray-500 font-editorial">Diğer günlere veya liglere göz atabilirsiniz.</p>
+        </div>
+      )}
+      {scores.events.length > 0 && (
+        <div className="grid sm:grid-cols-2 gap-4">
+          {scores.events.map((m) => (
+            <MatchCard key={m.id} match={m} onPredict={onPredict} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
 
 const Sports = () => {
-    const navigate = useNavigate();
-    const [teamA, setTeamA] = useState('Galatasaray');
-    const [teamB, setTeamB] = useState('Fenerbahçe');
-    const [analysis, setAnalysis] = useState(null);
-    const [isAnalyzing, setIsAnalyzing] = useState(false);
-    const [liveMatches, setLiveMatches] = useState([]);
-    const [isLoadingLiveScores, setIsLoadingLiveScores] = useState(true);
-    const [liveScoresError, setLiveScoresError] = useState('');
+  useDocumentTitle('Spor Merkezi');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const leagueId = LEAGUES.some((l) => l.id === searchParams.get('lig')) ? searchParams.get('lig') : LEAGUES[0].id;
+  const tab = TABS.some((t) => t.key === searchParams.get('sekme')) ? searchParams.get('sekme') : 'maclar';
+  const league = LEAGUES.find((l) => l.id === leagueId);
+  const [preset, setPreset] = useState(null);
+  const predictorRef = useRef(null);
+  const { items } = useNews();
 
-    const fallbackMatches = useMemo(
-        () => [
-            { idEvent: 'fallback-1', strLeague: 'UEFA Champions League', strHomeTeam: 'Man City', strAwayTeam: 'Real Madrid', intHomeScore: '?', intAwayScore: '?', strStatus: 'Yakında' },
-            { idEvent: 'fallback-2', strLeague: 'UEFA Champions League', strHomeTeam: 'Bayern', strAwayTeam: 'Arsenal', intHomeScore: '?', intAwayScore: '?', strStatus: 'Yakında' },
-            { idEvent: 'fallback-3', strLeague: 'UEFA Europa League', strHomeTeam: 'Dortmund', strAwayTeam: 'PSG', intHomeScore: '?', intAwayScore: '?', strStatus: 'Yakında' }
-        ],
-        []
+  const standings = useAsync((signal) => fetchStandings(leagueId, { signal }), leagueId);
+  const rows = useMemo(() => standings.data?.rows || [], [standings.data]);
+  const teams = useMemo(() => rows.map((r) => ({ id: r.teamId, name: r.name })).sort((a, b) => a.name.localeCompare(b.name, 'tr')), [rows]);
+  const sportsNews = useMemo(() => items.filter((i) => i.category === 'spor').slice(0, 5), [items]);
+
+  const setParam = (key, value, defaultValue) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value === defaultValue) next.delete(key);
+        else next.set(key, value);
+        return next;
+      },
+      { replace: true }
     );
+  };
 
-    useEffect(() => {
-        let isMounted = true;
+  const selectLeague = (id) => {
+    setParam('lig', id, LEAGUES[0].id);
+    setPreset(null);
+  };
 
-        const fetchLiveScores = async () => {
-            setIsLoadingLiveScores(true);
-            setLiveScoresError('');
+  const handlePredict = (match) => {
+    setPreset({ home: match.home, away: match.away, nonce: Date.now() });
+    predictorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
-            try {
-                const response = await fetch('https://www.thesportsdb.com/api/v1/json/3/livescore.php?s=Soccer');
-                if (!response.ok) {
-                    throw new Error('Canli skor verisine ulasilamadi.');
-                }
+  return (
+    <div>
+      <PageHeader title="Spor Merkezi" subtitle="Canlı skorlar, puan durumu, oyuncu istatistikleri ve veriye dayalı tahminler." />
 
-                const data = await response.json();
-                const events = Array.isArray(data?.events) ? data.events : [];
+      <nav aria-label="Ligler" className="flex gap-2 overflow-x-auto no-scrollbar pb-2 mb-4">
+        {LEAGUES.map((l) => (
+          <button key={l.id} type="button" onClick={() => selectLeague(l.id)} aria-pressed={l.id === leagueId} className={`chip ${l.id === leagueId ? 'active' : ''}`}>
+            <span aria-hidden="true">{l.flag}</span> {l.name}
+          </button>
+        ))}
+      </nav>
 
-                if (isMounted) {
-                    setLiveMatches(events);
-                    if (events.length === 0) {
-                        setLiveScoresError('Su anda canli mac bulunamadi, varsayilan fikstur gosteriliyor.');
-                    }
-                }
-            } catch (error) {
-                if (isMounted) {
-                    setLiveScoresError('Canli skor servisine baglanilamadi, varsayilan fikstur gosteriliyor.');
-                }
-            } finally {
-                if (isMounted) {
-                    setIsLoadingLiveScores(false);
-                }
-            }
-        };
+      <div className="flex gap-1 overflow-x-auto no-scrollbar mb-8 border-b-2 border-black dark:border-white" role="tablist" aria-label="Spor bölümleri">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            onClick={() => setParam('sekme', t.key, 'maclar')}
+            className={`flex items-center gap-2 px-4 py-3 text-xs font-bold uppercase tracking-widest whitespace-nowrap transition-colors -mb-[2px] border-b-4 ${
+              tab === t.key ? 'border-black dark:border-white text-black dark:text-white' : 'border-transparent text-gray-500 hover:text-black dark:hover:text-white'
+            }`}
+          >
+            <t.icon size={14} /> {t.label}
+          </button>
+        ))}
+      </div>
 
-        fetchLiveScores();
-        const intervalId = setInterval(fetchLiveScores, 60000);
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="lg:col-span-2 min-w-0">
+          {tab === 'maclar' && (
+            <>
+              <Matches league={league} onPredict={handlePredict} />
+              {sportsNews.length > 0 && (
+                <section className="mt-12" aria-labelledby="sports-news">
+                  <h2 id="sports-news" className="text-xl font-serif font-bold uppercase text-black dark:text-white border-b-2 border-black dark:border-white pb-2 mb-2">
+                    Spor Haberleri
+                  </h2>
+                  {sportsNews.map((item) => (
+                    <NewsCard key={item.id} item={item} variant="compact" />
+                  ))}
+                </section>
+              )}
+            </>
+          )}
 
-        return () => {
-            isMounted = false;
-            clearInterval(intervalId);
-        };
-    }, []);
+          {tab === 'puan' && (
+            <section className="panel p-5" aria-label="Puan durumu">
+              <h2 className="panel-title mb-4">{standings.data?.name || `${league.name} Puan Durumu`}</h2>
+              <StandingsTable leagueId={leagueId} standings={standings.data} status={standings.status} full onRetry={standings.reload} />
+            </section>
+          )}
 
-    const handleAnalyze = () => {
-        setIsAnalyzing(true);
-        setTimeout(() => {
-            const homeProb = Math.floor(Math.random() * 40 + 30);
-            const drawProb = Math.floor(Math.random() * 20 + 10);
-            const awayProb = 100 - homeProb - drawProb;
-            
-            setAnalysis({
-                homeProb,
-                drawProb,
-                awayProb,
-                comment: `${teamA} son maçlardaki hücum hattı performansı ile %${homeProb} favori görünüyor. Ancak ${teamB} deplasman savunmasında oldukça disiplinli.`
-            });
-            setIsAnalyzing(false);
-        }, 1500);
-    };
+          {tab === 'oyuncular' && (
+            <section aria-label="Oyuncu istatistikleri">
+              <LeadersPanel key={leagueId} leagueId={leagueId} rows={rows} />
+            </section>
+          )}
 
-    return (
-        <div className="min-h-screen bg-[#050505] text-gray-200 font-sans pb-20">
-            <header className="border-b border-gray-900 bg-black">
-                <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
-                    <div className="flex items-center gap-4">
-                        <button onClick={() => navigate(-1)} className="text-gray-400 hover:text-white transition-colors">
-                            <ArrowLeft size={24} />
-                        </button>
-                        <h1 className="text-2xl font-serif font-bold uppercase tracking-widest text-white">Spor Merkezi</h1>
-                    </div>
-                    <div className="flex items-center gap-2 text-xs font-mono text-gray-500">
-                        <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
-                        GERÇEK ZAMANLI VERİ
-                    </div>
-                </div>
-            </header>
-
-            <main className="max-w-7xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
-                
-                {/* Live Scores Widget (Real Data) */}
-                <div className="lg:col-span-2 space-y-6">
-                    <div className="bg-[#0f0f0f] border border-gray-800 rounded-lg overflow-hidden h-[800px]">
-                        <div className="p-4 border-b border-gray-800 flex items-center justify-between bg-black/50">
-                            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-gray-400">
-                                <Trophy size={14} className="text-brand-500" /> CANLI SKORLAR (DÜNYA GENELİ)
-                            </div>
-                        </div>
-                        <div className="h-[calc(100%-49px)] overflow-y-auto p-4 space-y-3">
-                            {isLoadingLiveScores && (
-                                <div className="text-xs text-gray-500 font-mono animate-pulse">Canli skorlar yukleniyor...</div>
-                            )}
-
-                            {!isLoadingLiveScores && liveScoresError && (
-                                <div className="text-[11px] text-amber-400 border border-amber-700/40 bg-amber-900/10 rounded px-3 py-2">
-                                    {liveScoresError}
-                                </div>
-                            )}
-
-                            {!isLoadingLiveScores && (liveMatches.length > 0 ? liveMatches : fallbackMatches).map((match) => (
-                                <div key={match.idEvent} className="border border-gray-800 rounded-md bg-black/40 p-3">
-                                    <div className="flex items-center justify-between mb-2">
-                                        <span className="text-[10px] uppercase tracking-widest text-gray-500">
-                                            {match.strLeague || 'Dunya Futbolu'}
-                                        </span>
-                                        <span className="text-[10px] font-bold text-brand-500 uppercase tracking-wide">
-                                            {match.strStatus || 'Canli'}
-                                        </span>
-                                    </div>
-                                    <div className="flex items-center justify-between text-sm font-semibold">
-                                        <span>{match.strHomeTeam}</span>
-                                        <span className="font-mono text-white">
-                                            {match.intHomeScore ?? '?'} - {match.intAwayScore ?? '?'}
-                                        </span>
-                                        <span>{match.strAwayTeam}</span>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-
-                {/* AI Win Predictor Section */}
-                <div className="space-y-6">
-                    <div className="bg-[#0f0f0f] border border-gray-800 p-6 rounded-lg">
-                        <div className="flex items-center gap-2 text-brand-500 font-bold uppercase tracking-tighter mb-6">
-                            <Zap size={20} /> AI MAÇ TAHMİNİ
-                        </div>
-                        
-                        <div className="space-y-4 mb-6">
-                            <div>
-                                <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2 block">Ev Sahibi Takım</label>
-                                <input 
-                                    type="text" 
-                                    value={teamA}
-                                    onChange={(e) => setTeamA(e.target.value)}
-                                    className="w-full bg-black border border-gray-800 p-3 rounded text-sm focus:border-brand-500 outline-none transition-colors"
-                                    placeholder="Takım adı girin..."
-                                />
-                            </div>
-                            <div>
-                                <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2 block">Deplasman Takım</label>
-                                <input 
-                                    type="text" 
-                                    value={teamB}
-                                    onChange={(e) => setTeamB(e.target.value)}
-                                    className="w-full bg-black border border-gray-800 p-3 rounded text-sm focus:border-brand-500 outline-none transition-colors"
-                                    placeholder="Takım adı girin..."
-                                />
-                            </div>
-                            <button 
-                                onClick={handleAnalyze}
-                                disabled={isAnalyzing}
-                                className="w-full bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white font-bold py-3 rounded text-xs uppercase tracking-widest flex items-center justify-center gap-2 transition-all"
-                            >
-                                {isAnalyzing ? (
-                                    <>
-                                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                                        ANALİZ EDİLİYOR...
-                                    </>
-                                ) : (
-                                    <>
-                                        <BarChart3 size={16} /> ANALİZ ET
-                                    </>
-                                )}
-                            </button>
-                        </div>
-
-                        {analysis && (
-                            <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-                                <div className="space-y-4">
-                                    <div className="relative h-8 w-full flex overflow-hidden rounded-md border border-gray-800">
-                                        <div style={{ width: `${analysis.homeProb}%` }} className="h-full bg-brand-600 flex items-center justify-center text-[10px] font-black text-white">
-                                            {analysis.homeProb}%
-                                        </div>
-                                        <div style={{ width: `${analysis.drawProb}%` }} className="h-full bg-gray-700 flex items-center justify-center text-[10px] font-black text-white">
-                                            {analysis.drawProb}%
-                                        </div>
-                                        <div style={{ width: `${analysis.awayProb}%` }} className="h-full bg-gray-500 flex items-center justify-center text-[10px] font-black text-white">
-                                            {analysis.awayProb}%
-                                        </div>
-                                    </div>
-                                    <div className="flex justify-between text-[10px] font-mono font-bold text-gray-500">
-                                        <span>{teamA.toUpperCase()}</span>
-                                        <span>BERABERLİK</span>
-                                        <span>{teamB.toUpperCase()}</span>
-                                    </div>
-                                    <div className="p-4 bg-brand-900/10 border border-brand-900/30 rounded">
-                                        <div className="flex items-center gap-2 mb-2">
-                                            <TrendingUp size={14} className="text-brand-500" />
-                                            <span className="text-xs font-bold text-brand-500 uppercase">AI YORUMU</span>
-                                        </div>
-                                        <p className="text-xs text-gray-400 italic leading-relaxed">
-                                            "{analysis.comment}"
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-
-                    <div className="p-6 bg-gradient-to-br from-gray-900 to-black border border-gray-800 rounded-lg">
-                        <h4 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4">Günün Önemli Karşılaşmaları</h4>
-                        <div className="space-y-4">
-                            {[
-                                { t1: 'Man City', t2: 'Real Madrid', time: '22:00' },
-                                { t1: 'Bayern', t2: 'Arsenal', time: '22:00' },
-                                { t1: 'Dortmund', t2: 'PSG', time: '21:45' }
-                            ].map((m, i) => (
-                                <div key={i} className="flex items-center justify-between border-b border-gray-800 pb-2">
-                                    <span className="text-xs font-medium">{m.t1} - {m.t2}</span>
-                                    <span className="text-[10px] font-mono text-brand-500">{m.time}</span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-            </main>
+          {tab === 'tahmin' && (
+            <section aria-label="Sezon sonu tahmini">
+              <h2 className="text-2xl font-serif font-bold text-black dark:text-white mb-1">Sezon Sonu Tahmini</h2>
+              <p className="text-sm font-editorial text-gray-600 dark:text-gray-400 mb-6">
+                Kalan tüm maçlar binlerce kez simüle edilerek her takımın beklenen puanı ve hedeflerine ulaşma olasılığı hesaplandı.
+              </p>
+              {standings.status === 'loading' ? (
+                <div className="skeleton h-64" />
+              ) : (
+                <SeasonProjection key={leagueId} leagueId={leagueId} rows={rows} standingsStatus={standings.status} onRetry={standings.reload} />
+              )}
+            </section>
+          )}
         </div>
-    );
+
+        <aside className="space-y-8">
+          <section ref={predictorRef} className="panel p-6 scroll-mt-20" aria-labelledby="predictor-title">
+            <h2 id="predictor-title" className="panel-title mb-5 flex items-center gap-2">
+              <Zap size={16} /> AI Maç Tahmini
+            </h2>
+            <Predictor teams={teams} rows={rows} preset={preset} leagueName={league.name} />
+          </section>
+
+          {tab !== 'puan' && (
+            <section className="panel p-5" aria-labelledby="standings-title">
+              <div className="flex items-center justify-between mb-4">
+                <h2 id="standings-title" className="panel-title">
+                  Puan Durumu
+                </h2>
+                <button type="button" onClick={() => setParam('sekme', 'puan', 'maclar')} className="text-[10px] font-bold uppercase tracking-widest text-gray-500 hover:text-black dark:hover:text-white">
+                  Tümü →
+                </button>
+              </div>
+              <StandingsTable
+                leagueId={leagueId}
+                standings={standings.data}
+                status={standings.status}
+                highlight={preset ? [preset.home.id, preset.away.id] : []}
+                limit={10}
+                onRetry={standings.reload}
+              />
+            </section>
+          )}
+
+          <section className="panel p-5">
+            <h2 className="panel-title mb-3 flex items-center gap-2">
+              <Sparkles size={14} /> Neler var?
+            </h2>
+            <ul className="space-y-2 text-sm font-editorial text-gray-700 dark:text-gray-300">
+              <li>• Takım adlarına tıklayarak kadro, fikstür ve sezon tahminine ulaşın.</li>
+              <li>• Oyuncu adlarından detaylı istatistik ve gol/asist tahminlerine geçin.</li>
+              <li>• Sezon Tahmini sekmesi şampiyonluk, Avrupa ve küme düşme olasılıklarını gösterir.</li>
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
 };
 
 export default Sports;

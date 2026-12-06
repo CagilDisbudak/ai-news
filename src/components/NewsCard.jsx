@@ -1,224 +1,177 @@
-import React, { useState, useEffect } from 'react';
+import { memo } from 'react';
 import { Link } from 'react-router-dom';
-import { Clock, Tag } from 'lucide-react';
+import { Clock, Languages, Play, Tag } from 'lucide-react';
+import SmartImage from './SmartImage';
+import BookmarkButton from './BookmarkButton';
 import ShareButtons from './ShareButtons';
+import { categoryLabel } from '../config/feeds';
+import { cleanTitle, SENTIMENT_META } from '../utils/news';
+import { timeAgo, formatDate } from '../utils/format';
+import { usePreferences } from '../context/PreferencesContext';
+import { useItemTranslation } from '../context/TranslationContext';
 
-const stripHtml = (html) => {
-    if (!html) return '';
-    let tmp = document.createElement("DIV");
-    tmp.innerHTML = html;
-    let text = tmp.textContent || tmp.innerText || "";
-    return text.replace(/\s+/g, ' ').trim();
-};
+function Meta({ item, className = '' }) {
+  return (
+    <div className={`flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-widest text-black dark:text-white ${className}`}>
+      <span className="truncate">{item.sourceName}</span>
+      <time dateTime={item.publishedAt ? new Date(item.publishedAt).toISOString() : undefined} title={formatDate(item.publishedAt, true)} className="text-gray-500 font-medium normal-case tracking-normal shrink-0">
+        {timeAgo(item.publishedAt)}
+      </time>
+    </div>
+  );
+}
 
-const SMART_THUMBNAILS = {
-    'teknoloji': 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&q=80&w=800',
-    'ekonomi': 'https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?auto=format&fit=crop&q=80&w=800',
-    'dünya': 'https://images.unsplash.com/photo-1526470608268-f674ce90ebd4?auto=format&fit=crop&q=80&w=800',
-    'spor': 'https://images.unsplash.com/photo-1461896836934-bd45ba8aa120?auto=format&fit=crop&q=80&w=800',
-    'bilim': 'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?auto=format&fit=crop&q=80&w=800',
-    'donanım': 'https://images.unsplash.com/photo-1591488320449-011701bb6704?auto=format&fit=crop&q=80&w=800',
-    'kripto': 'https://images.unsplash.com/photo-1621504450181-5d356f61d307?auto=format&fit=crop&q=80&w=800',
-};
+function Badges({ item, translated }) {
+  const sentiment = SENTIMENT_META[translated?.sentiment || item.sentiment] || SENTIMENT_META.neutral;
+  return (
+    <div className="flex items-center gap-2 flex-wrap">
+      <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 border ${sentiment.className}`}>{sentiment.label}</span>
+      {item.video ? (
+        <span className="flex items-center gap-1 text-[11px] text-gray-500 dark:text-gray-400 font-mono">
+          <Play size={10} aria-hidden="true" /> Video
+        </span>
+      ) : (
+        <span className="flex items-center gap-1 text-[11px] text-gray-500 dark:text-gray-400 font-mono">
+          <Clock size={11} aria-hidden="true" /> {item.readingTime} dk
+        </span>
+      )}
+      {item.lang && item.lang !== 'tr' && (
+        <span
+          className="flex items-center gap-1 text-[10px] font-bold uppercase text-gray-500 border border-gray-300 dark:border-gray-700 px-1.5 py-0.5"
+          title={translated ? `${item.lang.toUpperCase()} dilinden otomatik çevrildi` : 'Yabancı dilde; haber sayfasında Türkçeye çevrilebilir'}
+        >
+          <Languages size={10} aria-hidden="true" /> {item.lang.toUpperCase()}
+          {translated && ' → TR'}
+        </span>
+      )}
+    </div>
+  );
+}
 
-const extractImage = (item) => {
-    const isPlaceholder = (url) => {
-        if (!url) return true;
-        const lowUrl = url.toLowerCase();
-        // Donanım Haber: sadece haber klasöründeki görseller geçerli
-        if (lowUrl.includes('donanimhaber.com')) {
-            return !lowUrl.includes('/haber/');
-        }
-        // Genel placeholder kalıpları
-        return lowUrl.includes('placeholder') || 
-               lowUrl.includes('default') || 
-               lowUrl.includes('no-image') || 
-               lowUrl.includes('pixel') ||
-               lowUrl.includes('1x1') ||
-               lowUrl.includes('logo-dh') ||
-               lowUrl.includes('avatar');
-    };
+function Tags({ tags }) {
+  if (!tags?.length) return null;
+  return (
+    <ul className="flex flex-wrap gap-1.5" aria-label="Etiketler">
+      {tags.map((tag) => (
+        <li key={tag}>
+          <Link
+            to={`/?q=${encodeURIComponent(tag)}`}
+            onClick={(e) => e.stopPropagation()}
+            className="relative z-10 flex items-center gap-1 text-[10px] font-mono font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black px-2 py-0.5 rounded-full transition-colors"
+          >
+            <Tag size={8} aria-hidden="true" /> {tag}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
-    const getKeywordImage = (title) => {
-        const t = (title || '').toLowerCase();
-        // Hardware & Components
-        if (t.includes('ekran kartı') || t.includes('gpu') || t.includes('nvidia') || t.includes('rtx') || t.includes('gtx'))
-            return 'https://images.unsplash.com/photo-1591488320449-011701bb6704?auto=format&fit=crop&q=80&w=800';
-        if (t.includes('işlemci') || t.includes('cpu') || t.includes('intel') || t.includes('amd') || t.includes('ryzen'))
-            return 'https://images.unsplash.com/photo-1555617766-c94804975da3?auto=format&fit=crop&q=80&w=800';
-        if (t.includes('anakart') || t.includes('motherboard'))
-            return 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&q=80&w=800';
-        if (t.includes('ram') || t.includes('bellek'))
-            return 'https://images.unsplash.com/photo-1541029071515-84cc54f84dc5?auto=format&fit=crop&q=80&w=800';
-        
-        // Devices
-        if (t.includes('telefon') || t.includes('iphone') || t.includes('samsung') || t.includes('xiaomi') || t.includes('mobil')) 
-            return 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&q=80&w=800';
-        if (t.includes('laptop') || t.includes('bilgisayar') || t.includes('macbook'))
-            return 'https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&q=80&w=800';
-        
-        // Games & Software
-        if (t.includes('oyun') || t.includes('gaming') || t.includes('ps5') || t.includes('xbox') || t.includes('nintendo') || t.includes('steam')) 
-            return 'https://images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&q=80&w=800';
-        if (t.includes('yapay zeka') || t.includes('ai') || t.includes('chatgpt') || t.includes('yazılım')) 
-            return 'https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&q=80&w=800';
-            
-        // Other
-        if (t.includes('araba') || t.includes('togg') || t.includes('tesla') || t.includes('elektrikli') || t.includes('otomobil')) 
-            return 'https://images.unsplash.com/photo-1593941707882-a5bba14938c7?auto=format&fit=crop&q=80&w=800';
-        if (t.includes('uzay') || t.includes('nasa') || t.includes('yıldız') || t.includes('gezegen') || t.includes('roket')) 
-            return 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&q=80&w=800';
-        if (t.includes('bilim') || t.includes('deney') || t.includes('laboratuvar'))
-            return 'https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&q=80&w=800';
-            
-        return null;
-    };
+function PlayOverlay({ size = 'md' }) {
+  const dim = size === 'lg' ? 'w-16 h-16' : size === 'sm' ? 'w-7 h-7' : 'w-12 h-12';
+  return (
+    <span className="absolute inset-0 flex items-center justify-center pointer-events-none" aria-hidden="true">
+      <span className={`${dim} rounded-full bg-black/70 text-white flex items-center justify-center backdrop-blur-sm group-hover:scale-110 transition-transform`}>
+        <Play size={size === 'sm' ? 12 : size === 'lg' ? 28 : 20} fill="currentColor" className="ml-0.5" />
+      </span>
+    </span>
+  );
+}
 
-    let sourceImg = null;
-    if (item.enclosure && item.enclosure.url) sourceImg = item.enclosure.url;
-    else if (item.thumbnail) sourceImg = item.thumbnail;
-    else {
-        const imgRegex = /<img[^>]+src="([^">]+)"/ig;
-        const match = imgRegex.exec((item.description || '') + ' ' + (item.content || ''));
-        if (match) sourceImg = match[1];
-    }
+function CategoryBadge({ category }) {
+  return (
+    <span className="absolute bottom-0 left-0 bg-black text-white dark:bg-white dark:text-black px-3 py-1 text-[10px] font-bold uppercase tracking-widest">
+      {categoryLabel(category)}
+    </span>
+  );
+}
 
-    if (sourceImg && !isPlaceholder(sourceImg)) {
-        return sourceImg;
-    }
+/**
+ * Tüm kart bir bağlantıdır ("stretched link"), içindeki butonlar ve etiketler
+ * z-10 ile üstte kalır. Böylece iç içe <a>/<button> sorunu yaşanmaz.
+ */
+function NewsCard({ item, variant = 'default', eager = false }) {
+  const { shield, readIds } = usePreferences();
+  const translated = useItemTranslation(item);
+  const baseTitle = translated?.title || item.title;
+  const title = shield ? cleanTitle(baseTitle) : baseTitle;
+  const summary = translated?.summary || item.summary;
+  const tags = translated?.tags?.length ? translated.tags : item.tags;
+  const isRead = readIds.has(item.id);
+  const href = `/haber/${item.id}`;
 
-    const keywordImg = getKeywordImage(item.title);
-    if (keywordImg) return keywordImg;
-
-    return SMART_THUMBNAILS[item.category] || SMART_THUMBNAILS['dünya'];
-};
-
-const formatDate = (dateString) => {
-    const options = { month: 'long', day: 'numeric', year: 'numeric' };
-    try {
-        const date = new Date(dateString.replace(/-/g, '/'));
-        return date.toLocaleDateString('tr-TR', options);
-    } catch(e) {
-        return dateString;
-    }
-};
-
-const calcReadingTime = (text) => {
-    const wordsPerMinute = 200;
-    const wordCount = text.split(/\s+/).length;
-    const minutes = Math.ceil(wordCount / wordsPerMinute);
-    return minutes < 1 ? 1 : minutes;
-};
-
-const getSentiment = (title, content) => {
-    const text = (title + ' ' + content).toLowerCase();
-    const positiveWords = ['rekor', 'yükseldi', 'arttı', 'başarı', 'kazandı', 'zirve', 'büyüme', 'müjde', 'onaylandı', 'şampiyon', 'galibiyet', 'keşfedildi'];
-    const negativeWords = ['düştü', 'kayıp', 'kaza', 'savaş', 'ölüm', 'yaralı', 'yangın', 'düşüş', 'kriz', 'tehlike', 'hata', 'yasak', 'iflas', 'saldırı'];
-    let score = 0;
-    positiveWords.forEach(w => { if (text.includes(w)) score++; });
-    negativeWords.forEach(w => { if (text.includes(w)) score--; });
-    if (score > 0) return { label: 'POZİTİF', color: 'text-green-600 border-green-200 bg-green-50 dark:bg-green-900/20 dark:border-green-800' };
-    if (score < 0) return { label: 'NEGATİF', color: 'text-red-600 border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800' };
-    return { label: 'NÖTR', color: 'text-gray-500 border-gray-200 bg-gray-50 dark:bg-gray-800 dark:border-gray-700' };
-};
-
-const extractSmartTags = (title, content) => {
-    const text = (title + ' ' + content).toLowerCase();
-    const entities = ['Apple', 'Nvidia', 'Tesla', 'Bitcoin', 'Ethereum', 'NASA', 'SpaceX', 'Dolar', 'Euro', 'TCMB', 'Fed', 'Altın', 'Borsa', 'Google', 'Microsoft', 'Samsung', 'Fenerbahçe', 'Galatasaray', 'Beşiktaş', 'Arda Güler', 'Elon Musk', 'Yapay Zeka', 'ChatGPT', 'TOGG'];
-    return entities.filter(e => text.includes(e.toLowerCase())).slice(0, 3);
-};
-
-const cleanTitle = (title) => {
-    let cleaned = title;
-    const clickbaitPhrases = ['İnanamayacaksınız', 'Şok Şok', 'Belli Oldu', 'Olay Gelişme', 'Dikkat', 'Flaş Flaş', 'Az Önce Açıklandı', 'Resmen Duyuruldu', 'Büyük Sürpriz', 'Gündeme Bomba Gibi Düştü', 'Tüm Detaylar'];
-    clickbaitPhrases.forEach(p => {
-        const regex = new RegExp(p, 'gi');
-        cleaned = cleaned.replace(regex, '').replace(/!+/g, '.');
-    });
-    return cleaned.trim().charAt(0).toUpperCase() + cleaned.trim().slice(1);
-};
-
-const NewsCard = ({ item }) => {
-    const [isShieldActive, setIsShieldActive] = useState(localStorage.getItem('clickbait-shield') === 'active');
-    
-    useEffect(() => {
-        const handleShieldToggle = (e) => setIsShieldActive(e.detail);
-        window.addEventListener('clickbait-shield-toggle', handleShieldToggle);
-        return () => window.removeEventListener('clickbait-shield-toggle', handleShieldToggle);
-    }, []);
-
-    const categoryLabel = item.category ? item.category.toUpperCase() : 'GENEL';
-    const dateStr = formatDate(item.pubDate);
-    const imageUrl = extractImage(item);
-    const cleanDescription = stripHtml(item.description);
-    const summary = cleanDescription.length > 150 ? cleanDescription.substring(0, 150) + '...' : cleanDescription;
-    const fullText = stripHtml(item.content || item.description || '');
-    const readingTime = calcReadingTime(fullText);
-    const sentiment = getSentiment(item.title, fullText);
-    const tags = extractSmartTags(item.title, fullText);
-    const displayTitle = isShieldActive ? cleanTitle(item.title) : item.title;
-    const shareUrl = item.link || window.location.href;
-
+  if (variant === 'compact') {
     return (
-        <article className="news-card flex flex-col h-full group">
-            <Link to={`/haber/${item.id}`} className="block flex-grow flex flex-col">
-                <div className="flex items-center justify-between text-xs font-bold uppercase tracking-widest text-black dark:text-white border-b border-black dark:border-white pb-2 mb-4">
-                    <span>KAYNAK: {item.sourceName?.toUpperCase()}</span>
-                    <span className="text-gray-500 font-medium normal-case tracking-normal">{dateStr}</span>
-                </div>
-
-                <div className="flex items-center gap-2 mb-2">
-                    <span className={`text-[10px] font-bold px-1.5 py-0.5 border ${sentiment.color}`}>
-                        {sentiment.label}
-                    </span>
-                    <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 font-mono">
-                        <Clock size={12} />
-                        <span>{readingTime} dk okuma</span>
-                    </div>
-                </div>
-
-                <h2 className="text-xl md:text-2xl font-serif font-bold text-black dark:text-white mb-2 leading-tight group-hover:underline decoration-2 underline-offset-4">
-                    {displayTitle}
-                </h2>
-
-                {tags.length > 0 && (
-                    <div className="flex flex-wrap gap-2 mb-4">
-                        {tags.map(tag => (
-                            <span key={tag} className="flex items-center gap-1 text-[10px] font-mono font-bold uppercase tracking-widest text-brand-600 bg-brand-50 dark:bg-brand-900/20 dark:text-brand-400 px-2 py-0.5 rounded-full">
-                                <Tag size={8} /> {tag}
-                            </span>
-                        ))}
-                    </div>
-                )}
-
-                <p className="text-sm font-editorial text-gray-700 dark:text-gray-300 mb-5 line-clamp-3 leading-relaxed flex-grow">
-                    {summary}
-                </p>
-
-                <div className="relative w-full h-48 md:h-56 mt-auto overflow-hidden bg-gray-100 dark:bg-gray-800">
-                    <img 
-                        src={imageUrl} 
-                        alt={item.title} 
-                        className="w-full h-full object-cover transition-all duration-700" 
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        onError={(e) => {
-                            if (e.target.src !== (SMART_THUMBNAILS[item.category] || SMART_THUMBNAILS['dünya'])) {
-                                e.target.src = SMART_THUMBNAILS[item.category] || SMART_THUMBNAILS['dünya'];
-                            }
-                        }}
-                    />
-                    <div className="absolute bottom-0 left-0 bg-black text-white dark:bg-white dark:text-black px-3 py-1 text-xs font-bold uppercase tracking-widest">
-                        {categoryLabel}
-                    </div>
-                </div>
-            </Link>
-
-            <div className="mt-4">
-                <ShareButtons title={displayTitle} url={shareUrl} />
-            </div>
-        </article>
+      <article className="group relative flex gap-3 py-3 border-b border-gray-200 dark:border-dark-border last:border-b-0">
+        <div className="relative w-20 h-20 shrink-0">
+          <SmartImage src={item.image} fallback={item.fallbackImage} alt="" className="w-20 h-20" />
+          {item.video && <PlayOverlay size="sm" />}
+        </div>
+        <div className="min-w-0 flex flex-col">
+          <span className="text-[10px] font-bold uppercase tracking-widest text-gray-500">
+            {item.sourceName} · {timeAgo(item.publishedAt)}
+          </span>
+          <h3 className={`font-serif font-bold leading-snug text-black dark:text-white line-clamp-3 group-hover:underline underline-offset-2 ${isRead ? 'opacity-60' : ''}`}>
+            <Link to={href} className="after:absolute after:inset-0">{title}</Link>
+          </h3>
+        </div>
+      </article>
     );
-};
+  }
 
-export default NewsCard;
+  if (variant === 'hero') {
+    return (
+      <article className="group relative grid md:grid-cols-5 gap-6 md:gap-8">
+        <div className="relative md:col-span-3">
+          <SmartImage src={item.image} fallback={item.fallbackImage} alt={title} eager className="aspect-[16/10]" imgClassName="group-hover:scale-[1.02] transition-transform duration-700" />
+          {item.video && <PlayOverlay size="lg" />}
+        </div>
+        <div className="md:col-span-2 flex flex-col justify-center gap-4">
+          <Meta item={item} className="border-b border-black dark:border-white pb-2" />
+          <Badges item={item} translated={translated} />
+          <h2 className="text-3xl md:text-4xl lg:text-[2.6rem] font-serif font-black text-black dark:text-white leading-[1.1] text-balance group-hover:underline decoration-2 underline-offset-4">
+            <Link to={href} className="after:absolute after:inset-0">{title}</Link>
+          </h2>
+          <p className="font-editorial text-gray-700 dark:text-gray-300 leading-relaxed line-clamp-4">{summary}</p>
+          <Tags tags={tags} />
+          <div className="relative z-10 flex items-center gap-4 pt-1">
+            <BookmarkButton item={item} withLabel />
+            <ShareButtons title={title} url={item.link || window.location.href} compact />
+          </div>
+        </div>
+      </article>
+    );
+  }
+
+  return (
+    <article className={`group relative flex flex-col h-full ${isRead ? 'opacity-70 hover:opacity-100 transition-opacity' : ''}`}>
+      <div className="relative">
+        <SmartImage src={item.image} fallback={item.fallbackImage} alt="" eager={eager} className="aspect-[16/10]" imgClassName="group-hover:scale-[1.03] transition-transform duration-700" />
+        {item.video && <PlayOverlay />}
+        <CategoryBadge category={item.category} />
+        {isRead && (
+          <span className="absolute top-2 right-2 bg-white/90 dark:bg-black/80 text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 text-black dark:text-white">
+            Okundu
+          </span>
+        )}
+      </div>
+      <div className="flex flex-col flex-grow gap-2.5 pt-4">
+        <Meta item={item} />
+        <h3 className="text-xl font-serif font-bold text-black dark:text-white leading-tight group-hover:underline decoration-2 underline-offset-4">
+          <Link to={href} className="after:absolute after:inset-0">{title}</Link>
+        </h3>
+        <p className="text-sm font-editorial text-gray-700 dark:text-gray-300 line-clamp-3 leading-relaxed">{summary}</p>
+        <Tags tags={tags} />
+        <div className="mt-auto pt-3 flex items-center justify-between border-t border-gray-200 dark:border-dark-border">
+          <Badges item={item} translated={translated} />
+          <div className="relative z-10 flex items-center gap-3">
+            <BookmarkButton item={item} />
+            <ShareButtons title={title} url={item.link || window.location.href} compact />
+          </div>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export default memo(NewsCard);
