@@ -30,6 +30,7 @@ export default function useLeagueModel(leagueId, { rows = [], enabled = true } =
   return {
     status: !enabled ? 'idle' : !settled ? 'loading' : ratings ? 'ready' : 'error',
     ratings,
+    priors,
     results: results.data || [],
     backtest,
     reload: results.reload,

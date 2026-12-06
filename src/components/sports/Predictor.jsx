@@ -1,13 +1,13 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { BarChart3, Sparkles } from 'lucide-react';
 import { describePrediction, predictMatch } from '../../utils/matchPredictor';
 import { predictWithRatings } from '../../utils/ratingModel';
 import { OutcomeBar } from './ui';
 
-export default function Predictor({ teams, rows, preset, leagueName, model }) {
+export default function Predictor({ teams, rows, preset, leagueName, model, onRequestModel }) {
   const [homeId, setHomeId] = useState('');
   const [awayId, setAwayId] = useState('');
-  const [result, setResult] = useState(null);
+  const [analyzed, setAnalyzed] = useState(null); // analiz edilen eşleşme: "evId-depId"
 
   // Lig değişince veya bir maç kartından "AI Tahmin" seçilince seçimleri güncelle
   const presetKey = preset ? `${preset.home.id}-${preset.away.id}-${preset.nonce}` : `default-${teams[0]?.id}`;
@@ -16,7 +16,7 @@ export default function Predictor({ teams, rows, preset, leagueName, model }) {
     setPrevKey(presetKey);
     setHomeId(preset?.home.id || teams[0]?.id || '');
     setAwayId(preset?.away.id || teams[1]?.id || '');
-    setResult(null);
+    setAnalyzed(null);
   }
 
   const home = teams.find((t) => t.id === homeId);
@@ -25,6 +25,13 @@ export default function Predictor({ teams, rows, preset, leagueName, model }) {
 
   const analyze = () => {
     if (!canAnalyze) return;
+    onRequestModel?.();
+    setAnalyzed(`${home.id}-${away.id}`);
+  };
+
+  // Sonuç, seçim ve model durumundan türetilir: maç bazlı model sonradan hazır olursa kendiliğinden güncellenir
+  const result = useMemo(() => {
+    if (!analyzed || !home || !away || analyzed !== `${home.id}-${away.id}`) return null;
     const rowOf = (t) => rows.find((r) => r.teamId === t.id) || null;
     // Takım modeli hazırsa (maç bazlı Dixon-Coles) onu, değilse puan durumu modelini kullan
     const p = model?.ratings
@@ -36,8 +43,8 @@ export default function Predictor({ teams, rows, preset, leagueName, model }) {
           homeForm: preset?.home.id === home.id ? preset.home.form : undefined,
           awayForm: preset?.away.id === away.id ? preset.away.form : undefined,
         });
-    setResult({ ...p, homeName: home.name, awayName: away.name, text: describePrediction(p, home.name, away.name) });
-  };
+    return { ...p, homeName: home.name, awayName: away.name, text: describePrediction(p, home.name, away.name), fromModel: Boolean(model?.ratings) };
+  }, [analyzed, home, away, rows, model?.ratings, preset]);
 
   if (teams.length < 2) return <p className="text-sm text-gray-500 font-editorial">Tahmin için takım verisi yükleniyor…</p>;
 
@@ -68,6 +75,9 @@ export default function Predictor({ teams, rows, preset, leagueName, model }) {
 
       {result && (
         <div className="animate-fadeIn space-y-4" aria-live="polite">
+          {!result.fromModel && model?.status === 'loading' && (
+            <p className="text-[10px] font-mono text-gray-500 animate-pulse">Maç bazlı model yükleniyor; sonuç birazdan güncellenecek…</p>
+          )}
           <OutcomeBar home={result.probs.home} draw={result.probs.draw} away={result.probs.away} labels={[result.homeName, result.awayName]} />
           <dl className="grid grid-cols-3 gap-2 text-center">
             {[

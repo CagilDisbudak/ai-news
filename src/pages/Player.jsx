@@ -7,7 +7,7 @@ import useAsync from '../hooks/useAsync';
 import useDocumentTitle from '../hooks/useDocumentTitle';
 import useLeagueModel from '../hooks/useLeagueModel';
 import { projectKeeperWithModel, projectPlayerWithModel, teamRemainingGoals } from '../utils/playerModel';
-import { fetchAthlete, fetchLeaders, fetchStandings, fetchTeamFixtures, leagueById, totalLeagueGames } from '../services/sportsService';
+import { fetchAthlete, fetchLeaders, fetchStandings, fetchTeamSeason, leagueById, totalLeagueGames } from '../services/sportsService';
 import { projectKeeper, projectPlayer } from '../utils/seasonSimulator';
 
 // [anahtar, etiket] — yalnızca veride bulunan istatistikler gösterilir
@@ -92,7 +92,7 @@ export default function Player() {
   const leaders = useAsync((signal) => fetchLeaders(leagueId, { signal }), leagueId);
   const a = athlete.data;
   const isKeeper = a?.position === 'G';
-  const fixtures = useAsync((signal) => fetchTeamFixtures(leagueId, a.teamId, { signal }), `${leagueId}:${a?.teamId}:fx`, { enabled: Boolean(a?.teamId) });
+  const fixtures = useAsync((signal) => fetchTeamSeason(leagueId, a.teamId, { signal }).then((d) => d.upcoming), `${leagueId}:${a?.teamId}:upcoming`, { enabled: Boolean(a?.teamId) });
 
   useDocumentTitle(a?.name || 'Oyuncu');
 

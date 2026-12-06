@@ -1,6 +1,7 @@
-import { Sparkles } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { BarChart3, Sparkles } from 'lucide-react';
 import { leagueById } from '../../services/sportsService';
-import { FormDots, TeamLink } from './ui';
+import { FormDots, TeamLink, matchHref } from './ui';
 
 export default function MatchCard({ match, onPredict, showDate = false }) {
   const live = match.state === 'in';
@@ -17,7 +18,9 @@ export default function MatchCard({ match, onPredict, showDate = false }) {
   );
 
   return (
-    <article className={`panel p-4 transition-colors ${live ? '!border-accent-500' : ''}`}>
+    <article className={`group relative panel p-4 transition-colors hover:!border-black dark:hover:!border-white ${live ? '!border-accent-500' : ''}`}>
+      {/* Kartın tamamı maç detayına gider; içteki takım linkleri ve butonlar üstte kalır */}
+      <Link to={matchHref(match.leagueId, match.id)} className="absolute inset-0 z-0" aria-label={`${match.home.name} - ${match.away.name} maç detayı`} />
       <div className="flex items-center justify-between mb-3 text-[10px] font-bold uppercase tracking-widest gap-2">
         <span className="text-gray-500 truncate">{showDate ? day : match.venue || leagueById(match.leagueId).name}</span>
         {live ? (
@@ -37,6 +40,11 @@ export default function MatchCard({ match, onPredict, showDate = false }) {
         <span className={`font-mono text-lg font-bold tabular text-right ${live ? 'text-accent-500' : ''}`}>{match.state === 'pre' ? '' : match.away.score}</span>
       </div>
 
+      {match.state !== 'pre' && (
+        <span className="absolute top-3 right-3 hidden group-hover:flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-gray-500 bg-white dark:bg-dark-card pl-2">
+          <BarChart3 size={11} /> İstatistikler
+        </span>
+      )}
       {goals.length > 0 && (
         <ul className="mt-3 pt-3 border-t border-gray-200 dark:border-dark-border text-[11px] text-gray-600 dark:text-gray-400 space-y-0.5">
           {goals.map((g, i) => (
@@ -56,7 +64,7 @@ export default function MatchCard({ match, onPredict, showDate = false }) {
           <button
             type="button"
             onClick={() => onPredict(match)}
-            className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-widest text-black dark:text-white hover:underline"
+            className="relative z-10 flex items-center gap-1 text-[11px] font-bold uppercase tracking-widest text-black dark:text-white hover:underline"
           >
             <Sparkles size={12} /> AI Tahmin
           </button>
