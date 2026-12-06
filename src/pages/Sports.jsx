@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BarChart3, CalendarDays, ChevronLeft, ChevronRight, ListOrdered, RefreshCw, Sparkles, Trophy, Users, Zap } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
@@ -14,6 +14,8 @@ import useAsync from '../hooks/useAsync';
 import useLeagueModel from '../hooks/useLeagueModel';
 import useDocumentTitle from '../hooks/useDocumentTitle';
 import { fetchScoreboard, fetchStandings, LEAGUES } from '../services/sportsService';
+import { expectedGoalsFromRatings } from '../utils/ratingModel';
+import { predictMatch } from '../utils/matchPredictor';
 
 const DAY_OFFSETS = [-2, -1, 0, 1, 2];
 const TABS = [
@@ -37,10 +39,12 @@ const dateForOffset = (offset) => {
   return d;
 };
 
-function Matches({ league, onPredict }) {
+function Matches({ league, onPredict, estimate, onLive }) {
   const [dayOffset, setDayOffset] = useState(0);
   const [scores, setScores] = useState({ status: 'loading', events: [], updatedAt: null });
   const [reload, setReload] = useState(0);
+  const onLiveRef = useRef(onLive);
+  onLiveRef.current = onLive;
 
   // Canlı maç varsa ya da 15 dk içinde başlayacak maç varsa 30 sn'de bir yenile
   useEffect(() => {
@@ -58,6 +62,7 @@ function Matches({ league, onPredict }) {
         const events = await fetchScoreboard(league.id, dateForOffset(dayOffset), { signal: controller.signal });
         lastEvents = events;
         setScores({ status: 'ready', events, updatedAt: Date.now() });
+        if (events.some((e) => e.state === 'in')) onLiveRef.current?.();
         schedule();
       } catch {
         if (controller.signal.aborted) return;
@@ -133,7 +138,7 @@ function Matches({ league, onPredict }) {
       {scores.events.length > 0 && (
         <div className="grid sm:grid-cols-2 gap-4">
           {scores.events.map((m) => (
-            <MatchCard key={m.id} match={m} onPredict={onPredict} />
+            <MatchCard key={m.id} match={m} onPredict={onPredict} estimate={estimate} />
           ))}
         </div>
       )}
@@ -157,6 +162,18 @@ const Sports = () => {
   // Model ek istek gerektirir: Maçlar sekmesinde yalnızca tahmin istenince yüklenir
   const [modelWanted, setModelWanted] = useState(false);
   const model = useLeagueModel(leagueId, { rows, enabled: tab !== 'maclar' || modelWanted });
+
+  // Canlı maç kartları için maç öncesi gol beklentisi: maç bazlı model hazırsa o, değilse puan durumu modeli
+  const estimate = useCallback(
+    (m) => {
+      if (model.ratings) return expectedGoalsFromRatings(model.ratings, m.home.id, m.away.id);
+      if (!rows.length) return null;
+      const rowOf = (id) => rows.find((r) => String(r.teamId) === String(id)) || null;
+      const p = predictMatch({ home: rowOf(m.home.id), away: rowOf(m.away.id), rows });
+      return { lambdaHome: p.lambdaHome, lambdaAway: p.lambdaAway };
+    },
+    [model.ratings, rows]
+  );
   const sportsNews = useMemo(() => items.filter((i) => i.category === 'spor').slice(0, 5), [items]);
 
   const setParam = (key, value, defaultValue) => {
@@ -215,7 +232,7 @@ const Sports = () => {
         <div className="lg:col-span-2 min-w-0">
           {tab === 'maclar' && (
             <>
-              <Matches league={league} onPredict={handlePredict} />
+              <Matches league={league} onPredict={handlePredict} estimate={estimate} onLive={() => setModelWanted(true)} />
               {sportsNews.length > 0 && (
                 <section className="mt-12" aria-labelledby="sports-news">
                   <h2 id="sports-news" className="text-xl font-serif font-bold uppercase text-black dark:text-white border-b-2 border-black dark:border-white pb-2 mb-2">
