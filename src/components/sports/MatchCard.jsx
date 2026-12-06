@@ -1,14 +1,33 @@
 import { Link } from 'react-router-dom';
-import { BarChart3, Sparkles } from 'lucide-react';
+import { useMemo } from 'react';
+import { Activity, BarChart3, Sparkles } from 'lucide-react';
 import { leagueById } from '../../services/sportsService';
-import { FormDots, TeamLink, matchHref } from './ui';
+import { FormDots, OutcomeBar, TeamLink, matchHref } from './ui';
+import { liveProbabilities, parseMinute } from '../../utils/liveModel';
 
-export default function MatchCard({ match, onPredict, showDate = false }) {
+export default function MatchCard({ match, onPredict, estimate, showDate = false }) {
   const live = match.state === 'in';
   const done = match.state === 'post';
   const time = match.timeKnown === false ? 'Saat belli değil' : new Date(match.date).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
   const day = new Date(match.date).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', weekday: 'short' });
   const goals = match.keyEvents.filter((e) => e.isGoal || e.isRed);
+
+  // Canlı tahmin: maç öncesi gol beklentisi + dakika + skor + kırmızı kartlar
+  const live_ = useMemo(() => {
+    if (!live || !estimate) return null;
+    const pre = estimate(match);
+    if (!pre) return null;
+    const reds = (id) => match.keyEvents.filter((e) => e.isRed && String(e.teamId) === String(id)).length;
+    return liveProbabilities({
+      lambdaHome: pre.lambdaHome,
+      lambdaAway: pre.lambdaAway,
+      minute: parseMinute(match.clock, match.statusName) ?? 0,
+      homeGoals: Number(match.home.score) || 0,
+      awayGoals: Number(match.away.score) || 0,
+      homeReds: reds(match.home.id),
+      awayReds: reds(match.away.id),
+    });
+  }, [live, estimate, match]);
 
   const renderTeam = (team, opponent) => (
     <div className={`flex items-center gap-2.5 min-w-0 ${done && !team.winner && opponent?.winner ? 'opacity-60' : ''}`}>
@@ -56,6 +75,25 @@ export default function MatchCard({ match, onPredict, showDate = false }) {
             </li>
           ))}
         </ul>
+      )}
+
+      {live_ && (
+        <div className="mt-3 pt-3 border-t border-gray-200 dark:border-dark-border">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-accent-500">
+              <Activity size={11} /> Canlı tahmin
+            </span>
+            <span className="text-[10px] font-mono text-gray-500">
+              tahmini skor {live_.expectedFinal.home.toFixed(1)}–{live_.expectedFinal.away.toFixed(1)}
+            </span>
+          </div>
+          <OutcomeBar home={live_.probs.home} draw={live_.probs.draw} away={live_.probs.away} compact />
+          <div className="flex justify-between text-[9px] uppercase tracking-widest text-gray-500 mt-1">
+            <span>{match.home.name}</span>
+            <span className="relative z-10 font-bold text-black dark:text-white">Canlı analiz →</span>
+            <span>{match.away.name}</span>
+          </div>
+        </div>
       )}
 
       {match.state === 'pre' && onPredict && (

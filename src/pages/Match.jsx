@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Clock, MapPin, RefreshCw, Sparkles, Users, Flag } from 'lucide-react';
+import { Activity, ArrowLeft, Clock, MapPin, RefreshCw, Sparkles, Users, Flag } from 'lucide-react';
 import { FormDots, LoadError, OutcomeBar, SkeletonRows, TeamLogo, playerHref, teamHref } from '../components/sports/ui';
 import { PageSpinner } from '../components/Skeletons';
 import useAsync from '../hooks/useAsync';
@@ -8,6 +8,7 @@ import useDocumentTitle from '../hooks/useDocumentTitle';
 import useLeagueModel from '../hooks/useLeagueModel';
 import { fetchMatchSummary, fetchStandings, leagueById } from '../services/sportsService';
 import { fitRatings, predictWithRatings } from '../utils/ratingModel';
+import { liveProbabilities, parseMinute, winProbabilityTimeline } from '../utils/liveModel';
 
 const EVENT_ICON = { goal: '⚽', penaltyGoal: '⚽', ownGoal: '⚽', penaltyMissed: '❌', penaltySaved: '🧤', yellow: '🟨', red: '🟥', sub: '🔁' };
 const EVENT_LABEL = {
@@ -165,16 +166,149 @@ function Lineups({ match }) {
   );
 }
 
-function PreMatchPrediction({ match, model, rows }) {
-  // Dürüst tahmin: model yalnızca bu maçtan ÖNCEKİ sonuçlarla eğitilir (bitmiş maçta sonucu bilmeden)
-  const prediction = useMemo(() => {
-    if (!model.results?.length) return null;
+/** Dürüst maç öncesi tahmin: model yalnızca bu maçtan ÖNCEKİ sonuçlarla eğitilir */
+function usePreMatchPrediction(match, model, rows) {
+  return useMemo(() => {
+    if (!match || !model.results?.length) return null;
     const before = model.results.filter((r) => r.date < match.date - 60_000);
     if (before.length < 10) return null;
     const ratings = fitRatings(before, { asOf: match.date, priors: model.priors || {}, teamIds: rows.map((r) => r.teamId) });
     return predictWithRatings(ratings, match.home.id, match.away.id);
-  }, [model.results, model.priors, match.date, match.home.id, match.away.id, rows]);
+  }, [match, model.results, model.priors, rows]);
+}
 
+function WinProbabilityChart({ points, markers, homeId, current }) {
+  const W = 600;
+  const H = 150;
+  const x = (m) => (m / 94) * W;
+  const y = (p) => H - p * H;
+  if (points.length < 2) return null;
+  // Yığılmış alan: alt = deplasman, orta = beraberlik, üst = ev sahibi
+  const areaPath = (lower, upper) => {
+    const top = points.map((p) => `${x(p.minute).toFixed(1)},${y(upper(p)).toFixed(1)}`).join(' L');
+    const bottom = [...points].reverse().map((p) => `${x(p.minute).toFixed(1)},${y(lower(p)).toFixed(1)}`).join(' L');
+    return `M${top} L${bottom} Z`;
+  };
+  return (
+    <figure>
+      <svg viewBox={`0 0 ${W} ${H + 18}`} className="w-full h-auto" role="img" aria-label="Maç boyunca kazanma olasılığı grafiği">
+        {/* Henüz oynanmamış süre: soluk zemin */}
+        <rect x={0} y={0} width={W} height={H} className="fill-gray-100 dark:fill-gray-800" />
+        {current != null && current < 94 && (
+          <text x={(x(current) + W) / 2} y={H / 2} textAnchor="middle" fontSize="11" className="fill-gray-400">
+            kalan süre
+          </text>
+        )}
+        <path d={areaPath(() => 0, (p) => p.away)} className="fill-accent-500/80" />
+        <path d={areaPath((p) => p.away, (p) => p.away + p.draw)} className="fill-gray-300 dark:fill-gray-600" />
+        <path d={areaPath((p) => p.away + p.draw, () => 1)} className="fill-black dark:fill-white" />
+        {[45].map((m) => (
+          <line key={m} x1={x(m)} x2={x(m)} y1={0} y2={H} className="stroke-white dark:stroke-black" strokeWidth="1" strokeDasharray="3 3" />
+        ))}
+        {current != null && current < 94 && <line x1={x(current)} x2={x(current)} y1={0} y2={H} className="stroke-accent-500" strokeWidth="2" />}
+        {markers.map((e, i) => (
+          <text key={i} x={x(e.at)} y={H + 14} textAnchor="middle" fontSize="11">
+            {e.kind === 'red' ? '🟥' : '⚽'}
+          </text>
+        ))}
+      </svg>
+      <figcaption className="flex justify-between text-[10px] font-mono text-gray-500 mt-1">
+        <span>0'</span>
+        <span>İY</span>
+        <span>90'</span>
+      </figcaption>
+      <span className="sr-only">{homeId}</span>
+    </figure>
+  );
+}
+
+function LiveWinProbability({ match, pre }) {
+  const live = match.state === 'in';
+  const minute = live ? parseMinute(match.clock, match.statusName) ?? 0 : 94;
+  const reds = (teamId) => match.events.filter((e) => e.kind === 'red' && e.teamId === teamId).length;
+  const now = useMemo(
+    () =>
+      pre
+        ? liveProbabilities({
+            lambdaHome: pre.lambdaHome,
+            lambdaAway: pre.lambdaAway,
+            minute,
+            homeGoals: Number(match.home.score) || 0,
+            awayGoals: Number(match.away.score) || 0,
+            homeReds: reds(match.home.id),
+            awayReds: reds(match.away.id),
+            homeSot: Number.isFinite(match.home.stats.shotsOnTarget) ? match.home.stats.shotsOnTarget : null,
+            awaySot: Number.isFinite(match.away.stats.shotsOnTarget) ? match.away.stats.shotsOnTarget : null,
+          })
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pre, minute, match.home.score, match.away.score, match.events, match.home.stats, match.away.stats]
+  );
+  const timeline = useMemo(
+    () => (pre ? winProbabilityTimeline({ lambdaHome: pre.lambdaHome, lambdaAway: pre.lambdaAway, events: match.events, homeId: match.home.id, upTo: minute }) : null),
+    [pre, match.events, match.home.id, minute]
+  );
+  if (!pre || !now) return <p className="text-sm text-gray-500 font-editorial">Canlı tahmin için takım verisi yükleniyor…</p>;
+
+  const pctOf = (p) => `%${Math.round(p * 100)}`;
+  const swing = timeline.points.length > 1 ? Math.max(...timeline.points.map((p) => p.home)) - Math.min(...timeline.points.map((p) => p.home)) : 0;
+
+  return (
+    <div className="space-y-5">
+      {live ? (
+        <>
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-500 mb-2">{minute}. dakika itibarıyla maç sonu olasılıkları</p>
+            <OutcomeBar home={now.probs.home} draw={now.probs.draw} away={now.probs.away} labels={[match.home.name, match.away.name]} />
+          </div>
+          <dl className="grid grid-cols-3 gap-2 text-center">
+            <div className="border border-gray-200 dark:border-dark-border py-2">
+              <dt className="text-[10px] uppercase tracking-widest text-gray-500">Tahmini skor</dt>
+              <dd className="font-mono font-bold text-black dark:text-white">
+                {now.expectedFinal.home.toFixed(1)} – {now.expectedFinal.away.toFixed(1)}
+              </dd>
+            </div>
+            <div className="border border-gray-200 dark:border-dark-border py-2">
+              <dt className="text-[10px] uppercase tracking-widest text-gray-500">Sıradaki gol</dt>
+              <dd className="font-mono font-bold text-black dark:text-white text-sm">
+                {now.nextGoal.home >= now.nextGoal.away ? match.home.name.split(' ')[0] : match.away.name.split(' ')[0]}{' '}
+                {pctOf(Math.max(now.nextGoal.home, now.nextGoal.away))}
+              </dd>
+            </div>
+            <div className="border border-gray-200 dark:border-dark-border py-2">
+              <dt className="text-[10px] uppercase tracking-widest text-gray-500">Gol olmama</dt>
+              <dd className="font-mono font-bold text-black dark:text-white">{pctOf(now.nextGoal.none)}</dd>
+            </div>
+          </dl>
+        </>
+      ) : (
+        <p className="text-sm font-editorial text-gray-700 dark:text-gray-300">
+          Maç boyunca {match.home.name} kazanma olasılığı {pctOf(Math.min(...timeline.points.map((p) => p.home)))} ile{' '}
+          {pctOf(Math.max(...timeline.points.map((p) => p.home)))} arasında gidip geldi
+          {swing > 0.5 ? '; bu, olasılıkların sert değiştiği dramatik bir maçtı.' : '.'}
+        </p>
+      )}
+      <WinProbabilityChart points={timeline.points} markers={timeline.markers} homeId={match.home.id} current={live ? minute : null} />
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-gray-500">
+        <span className="flex items-center gap-1">
+          <span className="w-2.5 h-2.5 bg-black dark:bg-white" /> {match.home.name}
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="w-2.5 h-2.5 bg-gray-300 dark:bg-gray-600" /> Beraberlik
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="w-2.5 h-2.5 bg-accent-500" /> {match.away.name}
+        </span>
+      </div>
+      <p className="text-[10px] text-gray-500 leading-relaxed">
+        Maç öncesi gol beklentileri kalan süreye göre ölçeklenir (gollerin maç sonuna doğru sıklaştığı hesaba katılır); skor, kırmızı kartlar
+        {live ? ' ve isabetli şutların beklentiden sapması' : ''} anlık olarak yansıtılır. Bilgilendirme amaçlıdır.
+      </p>
+    </div>
+  );
+}
+
+function PreMatchPrediction({ match, model, prediction }) {
   if (model.status === 'loading') return <SkeletonRows count={3} />;
   if (!prediction) return <p className="text-sm text-gray-500 font-editorial">Bu maç için yeterli veri yok.</p>;
 
@@ -221,6 +355,7 @@ export default function Match() {
   const model = useLeagueModel(leagueId, { rows });
   const match = summary.data;
   useDocumentTitle(match ? `${match.home?.name} - ${match.away?.name}` : 'Maç');
+  const prediction = usePreMatchPrediction(match?.home && match?.away ? match : null, model, rows);
 
   // Canlı maçta 30 saniyede bir yenile
   const { reload } = summary;
@@ -324,6 +459,15 @@ export default function Match() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-8 min-w-0">
+          {match.state !== 'pre' && (
+            <Section
+              title={live ? 'Canlı Kazanma Olasılığı' : 'Maç İçi Olasılık Akışı'}
+              icon={Activity}
+              right={live && <span className="text-[10px] font-bold uppercase tracking-widest text-accent-500 animate-pulse">Canlı</span>}
+            >
+              {model.status === 'loading' ? <SkeletonRows count={3} /> : <LiveWinProbability match={match} pre={prediction} />}
+            </Section>
+          )}
           <Section title="Maç Akışı" icon={Clock}>
             <Timeline match={match} />
           </Section>
@@ -353,7 +497,7 @@ export default function Match() {
 
         <aside className="space-y-8">
           <Section title="AI Maç Öncesi Tahmin" icon={Sparkles}>
-            <PreMatchPrediction match={match} model={model} rows={rows} />
+            <PreMatchPrediction match={match} model={model} prediction={prediction} />
           </Section>
 
           <Section title="Son 5 Maç">

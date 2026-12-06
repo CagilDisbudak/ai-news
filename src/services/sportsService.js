@@ -648,6 +648,7 @@ export async function fetchMatchSummary(leagueId, eventId, { signal } = {}) {
     date: Date.parse(comp.date),
     timeKnown: comp.timeValid !== false,
     state: type.state || 'pre',
+    statusName: type.name || '',
     statusLabel: STATUS_TR[type.name] !== undefined ? STATUS_TR[type.name] : type.shortDetail,
     clock: type.state === 'in' ? comp.status?.displayClock : null,
     venue: data?.gameInfo?.venue?.fullName || '',
