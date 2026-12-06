@@ -1,46 +1,42 @@
 import { Link } from 'react-router-dom';
-import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { useMarket } from '../context/MarketContext';
 import { formatNumber, formatPercent } from '../utils/format';
 
+const SHORT = { 'BITCOIN': 'BTC', 'ETHEREUM': 'ETH' };
+
 function TickerItem({ quote }) {
   const dir = quote.change == null ? 0 : quote.change > 0.005 ? 1 : quote.change < -0.005 ? -1 : 0;
-  const Icon = dir > 0 ? TrendingUp : dir < 0 ? TrendingDown : Minus;
-  const color = dir > 0 ? 'text-green-400 dark:text-green-700' : dir < 0 ? 'text-red-400 dark:text-red-600' : 'opacity-60';
+  const color = dir > 0 ? 'text-hl' : dir < 0 ? 'text-down' : 'text-gray-400';
   const digits = quote.value >= 1000 ? 0 : quote.value >= 100 ? 2 : 4;
+  const label = SHORT[quote.label?.toUpperCase?.()] || quote.label;
 
   return (
-    <span className="flex items-center gap-2 px-5 py-1.5 whitespace-nowrap text-xs font-mono tracking-wide">
-      <span className="font-bold">{quote.label}</span>
-      <span className="opacity-90 tabular">
+    <span className="flex items-baseline gap-2 pr-6 whitespace-nowrap">
+      <span className="kicker text-[12px] text-gray-400">{label}</span>
+      <span className="cond font-bold text-[17px] tabular text-white">
         {quote.unit === '$' ? '$' : ''}
         {formatNumber(quote.value, { maxDigits: digits, minDigits: Math.min(2, digits) })}
-        {quote.unit === '₺' ? ' ₺' : ''}
       </span>
       {quote.change != null && (
-        <span className={`flex items-center gap-0.5 tabular ${color}`}>
-          <Icon size={11} aria-hidden="true" />
-          {formatPercent(quote.change)}
+        <span className={`cond font-bold text-[13px] tabular ${color}`}>
+          {dir > 0 ? '▲' : dir < 0 ? '▼' : '•'} {formatPercent(quote.change)}
         </span>
       )}
     </span>
   );
 }
 
-export default function CurrencyTicker() {
+/** Siyah üst bardaki kesintisiz piyasa bandı (koyu zemin için tasarlandı). */
+export default function CurrencyTicker({ className = '' }) {
   const { quotes, status } = useMarket();
 
   if (status === 'loading' && quotes.length === 0) {
-    return <div className="h-[30px] bg-black dark:bg-white" aria-hidden="true" />;
+    return <div className={`h-5 skeleton !bg-gray-800 ${className}`} aria-hidden="true" />;
   }
-  if (quotes.length === 0) return null;
+  if (quotes.length === 0) return <div className={className} />;
 
   return (
-    <Link
-      to="/finans"
-      className="block bg-black text-white dark:bg-white dark:text-black overflow-hidden ticker-wrap"
-      aria-label="Canlı piyasa verileri — Finans Merkezine git"
-    >
+    <Link to="/finans" className={`block overflow-hidden ticker-wrap ${className}`} aria-label="Canlı piyasa verileri — Finans Merkezine git">
       <div className="flex w-max animate-ticker">
         {[0, 1].map((copy) => (
           <div key={copy} className="flex" aria-hidden={copy === 1}>

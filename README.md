@@ -45,7 +45,7 @@ canlı piyasa verileri ve Monte Carlo senaryoları · spor istatistikleri ve sez
 | 📖 **Okuma modu** | Yalnızca özet paylaşan kaynaklarda haberin tamamı görselleri ve videolarıyla birlikte burada açılır |
 | ⚽ **Spor analitiği** | 9 lig: canlı skorlar, puan durumu, gol/asist krallığı, kaleciler, takım ve oyuncu sayfaları |
 | 🔮 **Tahmin motorları** | Geriye dönük test edilmiş Dixon-Coles maç modeli, 4.000 sezon simülasyonu, oyuncu projeksiyonları, FHS finans senaryoları |
-| 🤖 **AI asistan** | "100 dolar kaç TL?", "Şampiyon kim olur?", "Ankara hava durumu" gibi sorulara canlı veriyle yanıt |
+| 🤖 **AI asistan** | "Fener'in maçı ne zaman?", "dolar yükselir mi?", "son depremler" gibi sorulara canlı veriyle yanıt; takip sorularını hatırlar |
 | ⚡ **Sunucusuz** | API anahtarı veya backend gerekmez; GitHub Pages üzerinde statik olarak çalışır |
 
 ---
@@ -104,7 +104,8 @@ Almanca (Tagesschau, Der Spiegel, Deutsche Welle, heise online, kicker) ve İngi
 **9 lig:** Süper Lig, Şampiyonlar Ligi, Avrupa Ligi, Konferans Ligi, Premier Lig, La Liga, Bundesliga, Serie A, Ligue 1
 
 - **Maçlar:** canlı skorlar (30 sn'de bir yenilenir), gol ve kart dakikaları, son 5 maç formu
-- **Maç detayı:** her maça tıklayınca skor tabelası, maç akışı (gol, kart, penaltı, değişiklik), takım istatistikleri (topla oynama, şut, korner, pas isabeti…), dizilişler ve kadrolar, son 5 maç, aralarındaki maçlar ve modelin maç öncesi tahmini; canlı maçlar otomatik yenilenir
+- **Maç detayı:** her maça tıklayınca takım renkli skor tabelası (ilk yarı skoru, xG, goller ve kırmızı kartlar), maç akışı (gol, kart, penaltı, değişiklik), hücum / pas / savunma / disiplin gruplarında takım istatistikleri, sahada diziliş görünümü (forma renkleri, gol, asist, kart ve oyundan çıkış dakikası), puan durumu kesiti, son 5 maç, aralarındaki maçlar, modelin maç öncesi tahmini, ESPN videoları ve maç raporu; anlatım ESPN kalıplarından doğrudan Türkçeye çevrilir. Canlı maçlar otomatik yenilenir
+- **Baskı grafiği ve xG akışı:** 2 dakikalık dilimlerde hangi takımın baskı kurduğu (rakip yarı sahadaki dokunuşlar ve şutların gol beklentisi) ve birikimli xG basamakları; canlı maçta oynanmamış süre ayrı gösterilir
 - **Isı haritası ve şut haritası:** takım ya da tek tek oyuncu için maç içi ısı haritası (her aksiyonun saha koordinatından Gauss çekirdek yoğunluğu), oyuncunun pas yönleri, ortalama pozisyonlar, xG büyüklüğünde şut haritası ve takımların gol beklentisi; 1. yarı / 2. yarı / son 15 dakika filtresi, canlı maçta otomatik yenileme. Premier Lig, La Liga, Bundesliga, Serie A, Ligue 1 ve Avrupa kupalarında çalışır (ESPN Süper Lig için koordinat yayınlamıyor)
 - **Puan durumu:** Şampiyonlar Ligi, Avrupa ve küme düşme bölgeleri renkli
 - **Oyuncu istatistikleri:** gol krallığı, asist krallığı, kaleciler (kurtarış, kurtarış oranı, gol yemediği maç)
@@ -161,12 +162,13 @@ Olasılıklar kalibre: model bir takıma %60–70 favori dediği maçların %67'
 
 ## 🤖 AI Asistan
 
-Sağ alttaki asistan sitenin bütün veri kaynaklarına bağlıdır:
+Sağ alttaki asistan sitenin bütün veri kaynaklarına bağlıdır. API anahtarı gerektirmez: soruyu niyet ve varlıklara (takım, lig, oyuncu, gün, para birimi, şehir) ayırır, yanıtı canlı veriden üretir ve önceki soruyu hatırlar ("Süper Lig puan durumu" → "peki ya Premier Lig?", "Fener'in maçı ne zaman" → "onun puanı kaç?").
 
-- **Haber:** "son haberler", "Bitcoin hakkında", "gündemde ne var?"; haber sayfasında "özetle" veya "benzer haberler"
-- **Piyasa:** "100 dolar kaç TL?", "1.500 euro kaç lira", "gram altın ne kadar?"
-- **Spor:** "Süper Lig puan durumu", "gol krallığı", "Galatasaray maçı ne zaman?", "Premier Lig şampiyon kim olur?"
-- **Hava:** "İzmir hava durumu"
+- **Haber:** "gündemin özeti", "Trump hakkında haberler", "ekonomide neler oluyor"; haber sayfasında "özetle" veya "benzer haberler"
+- **Piyasa:** "100 dolar kaç TL?", "1.500 euro kaç lira", "dolar yükselir mi?", "altın yıl sonu ne olur?" (Monte Carlo olasılık aralığı)
+- **Futbol:** altı ana ligin bütün takımları, lakaplar ve Türkçe eklerle ("Fener'in", "Barcelona'nın", "GS", "PSG"): son maç ve golcüler, sıradaki maç (Avrupa kupaları dahil), sıralama, iki takımın karşılaşması, "derbiyi kim kazanır?" model tahmini, "Haaland kaç gol attı?", "dünkü maçlar", gol krallığı, sezon sonu tahmini
+- **Hava:** "İzmir'de yarın yağmur var mı?"
+- **Deprem ve genel bilgi:** "son depremler" (USGS), "Türkiye'nin başkenti neresi?", "kuantum bilgisayar nedir?" (Türkçe Vikipedi)
 
 <div align="center">
 <img src="docs/media/assistant.gif" alt="AI asistan: döviz çevirisi, sezon sonu tahmini ve hava durumu yanıtları" width="800" />

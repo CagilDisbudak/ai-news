@@ -23,7 +23,7 @@ export default function BackToTop() {
     <button
       type="button"
       onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-      className="fixed bottom-4 left-4 sm:bottom-6 sm:left-6 z-40 w-11 h-11 flex items-center justify-center border-2 border-black dark:border-white bg-white dark:bg-dark-bg text-black dark:text-white shadow-lg hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition-colors animate-fadeIn"
+      className="fixed bottom-[84px] left-4 lg:bottom-6 lg:left-6 z-40 w-11 h-11 flex items-center justify-center border-2 border-black dark:border-gray-200 bg-paper dark:bg-dark-bg text-black dark:text-white shadow-hard dark:shadow-none hover:bg-hl hover:text-ink transition-colors animate-fadeIn"
       aria-label="Sayfanın başına dön"
       title="Başa dön"
     >

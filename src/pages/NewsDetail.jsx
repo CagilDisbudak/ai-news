@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import {
-  ArrowLeft, ArrowRight, BookOpen, Clock, ExternalLink, Headphones, Languages, Loader2, Minus, Pause, Play, Plus, Sparkles, Square, Tag, Undo2,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Clock, ExternalLink, Headphones, Loader2, Minus, Pause, Play, Plus, Sparkles, Square } from 'lucide-react';
 import ShareButtons from '../components/ShareButtons';
 import BookmarkButton from '../components/BookmarkButton';
 import SmartImage from '../components/SmartImage';
@@ -24,6 +22,8 @@ import { summarize } from '../utils/summarize';
 import { formatDate, timeAgo } from '../utils/format';
 
 const SPEECH_LANG = { tr: 'tr-TR', en: 'en-US', de: 'de-DE', fr: 'fr-FR' };
+// "Almanca" -> "Almancadan", "İngilizce" -> "İngilizceden" (son ünlüye göre)
+const fromLanguage = (name) => `${name}${/[eiöü][^aeıioöuü]*$/i.test(name) ? 'den' : 'dan'}`;
 
 /** Temizlenmiş HTML'den paragraf metinlerini çıkarır (özet ve sesli okuma için). */
 function extractParagraphs(html) {
@@ -40,26 +40,57 @@ function extractParagraphs(html) {
   return text ? [text] : [];
 }
 
-function ListenControls({ speech, onPlay }) {
+function ListenControls({ speech, onPlay, minutes }) {
   if (!speech.supported) return null;
   if (speech.state === 'idle') {
     return (
-      <button type="button" onClick={onPlay} className="btn-outline !px-3" title="Haberi sesli dinle">
-        <Headphones size={14} /> Dinle
+      <button type="button" onClick={onPlay} className="btn-accent !min-h-[40px] !px-4" title="Haberi sesli dinle">
+        <Headphones size={15} /> Sesli dinle{minutes ? ` · ${minutes} dk` : ''}
       </button>
     );
   }
   return (
-    <div className="inline-flex items-center border-2 border-black dark:border-white">
-      <button type="button" onClick={speech.state === 'playing' ? speech.pause : speech.resume} className="icon-btn" aria-label={speech.state === 'playing' ? 'Duraklat' : 'Devam et'}>
+    <div className="inline-flex items-center border-2 border-black bg-hl text-ink">
+      <button type="button" onClick={speech.state === 'playing' ? speech.pause : speech.resume} className="w-10 h-9 inline-flex items-center justify-center hover:bg-black/10" aria-label={speech.state === 'playing' ? 'Duraklat' : 'Devam et'}>
         {speech.state === 'playing' ? <Pause size={15} /> : <Play size={15} />}
       </button>
-      <span className="text-[10px] font-mono w-10 text-center tabular text-black dark:text-white">{Math.round(speech.progress * 100)}%</span>
-      <button type="button" onClick={speech.stop} className="icon-btn" aria-label="Durdur">
+      <span className="text-xs font-bold w-10 text-center tabular">{Math.round(speech.progress * 100)}%</span>
+      <button type="button" onClick={speech.stop} className="w-10 h-9 inline-flex items-center justify-center hover:bg-black/10" aria-label="Durdur">
         <Square size={13} />
       </button>
     </div>
   );
+}
+
+/**
+ * Özet cümlelerinden birini metin içinde bulup fosforlu kalemle işaretler.
+ * Haberin ilk cümlesi (zaten büyük ilk harfle vurgulu) atlanır; cümle tek bir metin
+ * düğümünde bulunamazsa (bağlantı, kalın yazı arasına bölünmüşse) sıradakine geçilir.
+ */
+function markKeySentence(html, sentences) {
+  if (!html || !sentences?.length || typeof DOMParser === 'undefined') return { html, marked: false };
+  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
+  const root = doc.body.firstChild;
+  const firstBlock = root.querySelector('p');
+  for (const sentence of sentences) {
+    const needle = sentence.replace(/…$/, '').replace(/\s+/g, ' ').trim();
+    if (needle.length < 40) continue;
+    const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.nodeValue.replace(/\s+/g, ' ');
+      const at = text.indexOf(needle);
+      if (at === -1 || text.length !== node.nodeValue.length) continue;
+      if (firstBlock && firstBlock.contains(node) && text.slice(0, at).trim() === '') break; // ilk cümle
+      const after = node.splitText(at);
+      after.splitText(needle.length);
+      const span = doc.createElement('span');
+      span.className = 'mark';
+      after.parentNode.replaceChild(span, after);
+      span.appendChild(after);
+      return { html: root.innerHTML, marked: true };
+    }
+  }
+  return { html, marked: false };
 }
 
 const NewsDetail = () => {
@@ -137,6 +168,8 @@ const NewsDetail = () => {
     return summarize(plainText, { title: baseTitle, count: 3 });
   }, [article, plainText, baseTitle]);
 
+  const { html: markedHtml, marked: keyMarked } = useMemo(() => markKeySentence(displayHtml, summaryPoints), [displayHtml, summaryPoints]);
+
   const related = useMemo(() => (article ? findRelated(items, article, 3) : []), [items, article]);
   const nextArticle = useMemo(() => {
     if (!article) return null;
@@ -148,9 +181,9 @@ const NewsDetail = () => {
 
   if (!article) {
     return (
-      <div className="py-20 text-center max-w-xl mx-auto">
-        <h1 className="text-3xl font-serif font-bold mb-4 text-black dark:text-white uppercase">Haber bulunamadı</h1>
-        <p className="font-editorial text-gray-600 dark:text-gray-400 mb-8">
+      <div className="wrap py-24 text-center max-w-xl mx-auto">
+        <h1 className="font-serif font-extrabold text-4xl md:text-5xl tracking-[-0.02em] mb-4 text-black dark:text-white">Haber bulunamadı</h1>
+        <p className="font-serif text-lg text-gray-700 dark:text-gray-400 mb-8">
           Bu haber güncel akışta artık yer almıyor olabilir. Kaynaklar yalnızca son haberlerini yayınlar; ilginizi çeken haberleri kaydederek daha sonra da
           okuyabilirsiniz.
         </p>
@@ -166,6 +199,12 @@ const NewsDetail = () => {
   const isShortContent = !full.data && plainText.length < 700;
   const primaryVideo = article.video || full.data?.videos?.[0] || null;
   const extraVideos = (full.data?.videos || []).filter((v) => v !== primaryVideo).slice(0, 1);
+  const readMinutes = Math.max(article.readingTime || 1, Math.round(plainText.split(/\s+/).length / 200));
+  const byline = (() => {
+    const b = full.data?.byline || article.author;
+    // Kaynak adıyla aynıysa ("NTV NTV") tekrar etme
+    return b && b.trim().toLowerCase() !== article.sourceName.toLowerCase() ? b : null;
+  })();
 
   const loadFull = async () => {
     setFull({ status: 'loading', data: null, error: '' });
@@ -185,233 +224,276 @@ const NewsDetail = () => {
   return (
     <>
       <ReadingProgress targetRef={articleRef} />
-      <article ref={articleRef} className="max-w-3xl mx-auto">
-        {/* Araç çubuğu */}
-        <div className="flex items-center justify-between gap-3 flex-wrap mb-8 border-b border-black dark:border-white pb-3">
-          <button
-            type="button"
-            onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}
-            className="inline-flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-black dark:text-white hover:opacity-70 transition-opacity"
-          >
-            <ArrowLeft size={16} /> Geri
-          </button>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="inline-flex items-center border border-gray-300 dark:border-gray-700" role="group" aria-label="Yazı boyutu">
-              <button type="button" className="icon-btn !p-1.5" onClick={() => changeFontScale(-1)} disabled={fontScale === FONT_SCALES[0]} aria-label="Yazıyı küçült">
-                <Minus size={14} />
-              </button>
-              <span className="text-[11px] font-bold px-1 text-black dark:text-white select-none" aria-hidden="true">
-                Aa
-              </span>
-              <button type="button" className="icon-btn !p-1.5" onClick={() => changeFontScale(1)} disabled={fontScale === FONT_SCALES[FONT_SCALES.length - 1]} aria-label="Yazıyı büyüt">
-                <Plus size={14} />
-              </button>
-            </div>
-
-            <ListenControls speech={speech} onPlay={handleListen} />
-
-            {isForeign &&
-              (translateOn ? (
-                <button type="button" onClick={() => setWantTranslation(false)} className="btn-outline !px-3" title="Orijinal metni göster">
-                  <Undo2 size={14} /> Orijinal ({article.lang.toUpperCase()})
-                </button>
-              ) : (
-                <button type="button" onClick={() => setWantTranslation(true)} className="btn-primary !px-3 !py-2">
-                  <Languages size={14} /> Türkçeye çevir
-                </button>
-              ))}
-
-            {full.status !== 'ready' && (
+      <article ref={articleRef}>
+        <header className="wrap pt-8 lg:pt-12">
+          <div className="max-w-[980px]">
+            <div className="flex items-center gap-3 flex-wrap">
               <button
                 type="button"
-                onClick={loadFull}
-                disabled={full.status === 'loading'}
-                className="btn-outline !px-3"
-                title="Haberin tamamını kaynağından okuma modunda getir (görseller ve videolar dahil)"
+                onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}
+                className="inline-flex items-center gap-1.5 kicker min-h-[32px] hover:opacity-70 transition-opacity"
               >
-                {full.status === 'loading' ? <Loader2 size={14} className="animate-spin" /> : <BookOpen size={14} />} Tamamını oku
+                <ArrowLeft size={15} /> Geri
               </button>
-            )}
-
-            <BookmarkButton item={article} size={18} className="px-2" />
-          </div>
-        </div>
-
-        {(translation.status === 'error' && translateOn) || full.status === 'error' ? (
-          <p role="alert" className="mb-6 text-sm text-accent-600 dark:text-accent-400 border border-accent-400 bg-accent-50 dark:bg-accent-700/10 px-4 py-2">
-            {full.status === 'error' ? full.error : translation.error}
-          </p>
-        ) : null}
-
-        <header className="mb-10 text-center border-b-2 border-black dark:border-white pb-8">
-          <div className="text-xs font-bold uppercase tracking-widest text-gray-500 mb-6 flex flex-wrap items-center justify-center gap-3">
-            <Link to={`/?kategori=${encodeURIComponent(article.category)}`} className="bg-black text-white dark:bg-white dark:text-black px-2 py-1 hover:opacity-80">
-              {categoryLabel(article.category)}
-            </Link>
-            <span className={`px-2 py-1 border ${sentiment.className}`}>{sentiment.label} haber</span>
-            {isForeign && (
-              <span className="flex items-center gap-1 bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400 px-2 py-1 border border-yellow-200 dark:border-yellow-800">
-                <Sparkles size={10} />
-                {showTranslated
-                  ? `${LANGUAGE_LABELS[article.lang] || article.lang.toUpperCase()} dilinden çevrildi`
-                  : translateOn && translation.status === 'loading'
-                    ? 'Çevriliyor…'
-                    : `Orijinal dil: ${LANGUAGE_LABELS[article.lang] || article.lang.toUpperCase()}`}
+              <span className="w-px h-4 bg-gray-300 dark:bg-gray-700" aria-hidden="true" />
+              <Link to={`/?kategori=${encodeURIComponent(article.category)}`} className="kicker bg-black text-white dark:bg-white dark:text-black px-2 py-1.5 hover:opacity-80">
+                {categoryLabel(article.category)}
+              </Link>
+              <span className="kicker text-gray-700 dark:text-gray-400">{article.sourceName}</span>
+              <span className="w-6 h-0.5 bg-black dark:bg-gray-300" aria-hidden="true" />
+              <time className="kicker text-gray-700 dark:text-gray-400" dateTime={article.publishedAt ? new Date(article.publishedAt).toISOString() : undefined} title={timeAgo(article.publishedAt)}>
+                {formatDate(article.publishedAt, true)}
+              </time>
+              <span className="w-6 h-0.5 bg-black dark:bg-gray-300" aria-hidden="true" />
+              <span className="kicker text-gray-700 dark:text-gray-400 inline-flex items-center gap-1">
+                <Clock size={12} /> {readMinutes} dk okuma
               </span>
-            )}
+            </div>
+
+            <h1 className="mt-6 font-serif font-extrabold text-[36px] sm:text-[52px] lg:text-[68px] leading-[0.98] tracking-[-0.028em] text-black dark:text-white text-balance">
+              {displayTitle}
+            </h1>
+            {byline && <p className="mt-5 font-serif italic text-lg text-gray-700 dark:text-gray-400">{byline}</p>}
           </div>
 
-          <h1 className="text-3xl md:text-5xl font-serif font-black text-black dark:text-white leading-tight mb-6 text-balance">{displayTitle}</h1>
-
-          {tags.length > 0 && (
-            <div className="flex flex-wrap justify-center gap-2 mb-6">
-              {tags.map((tag) => (
-                <Link
-                  key={tag}
-                  to={`/?q=${encodeURIComponent(tag)}`}
-                  className="flex items-center gap-1 text-[10px] font-mono font-bold uppercase tracking-widest text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black px-3 py-1 rounded-full transition-colors"
-                >
-                  <Tag size={8} /> {tag}
-                </Link>
-              ))}
+          {/* Araç çubuğu */}
+          <div className="mt-8 py-3 border-t-2 border-b border-black dark:border-gray-200 border-b-gray-200 dark:border-b-dark-border flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 flex-wrap">
+              {isForeign ? (
+                <div role="group" aria-label="Metin dili" className="inline-flex border-2 border-black dark:border-gray-200">
+                  <button
+                    type="button"
+                    onClick={() => setWantTranslation(true)}
+                    aria-pressed={translateOn}
+                    className={`min-h-[40px] px-3.5 text-[13px] font-bold transition-colors ${translateOn ? 'bg-black text-white dark:bg-white dark:text-black' : 'hover:bg-gray-100 dark:hover:bg-gray-800'}`}
+                  >
+                    {translateOn && translation.status === 'loading' ? 'Çevriliyor…' : 'Türkçe (çeviri)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWantTranslation(false)}
+                    aria-pressed={!translateOn}
+                    className={`min-h-[40px] px-3.5 text-[13px] font-bold transition-colors ${!translateOn ? 'bg-black text-white dark:bg-white dark:text-black' : 'hover:bg-gray-100 dark:hover:bg-gray-800'}`}
+                  >
+                    {LANGUAGE_LABELS[article.lang] || article.lang.toUpperCase()} (orijinal)
+                  </button>
+                </div>
+              ) : null}
+              <span className="inline-flex items-center gap-1.5 text-[13px] text-gray-700 dark:text-gray-400">
+                <span className={`w-2 h-2 ${sentiment.dot}`} aria-hidden="true" /> {sentiment.label} haber
+              </span>
             </div>
-          )}
 
-          <div className="flex items-center justify-center gap-x-4 gap-y-2 text-sm font-editorial italic text-gray-600 dark:text-gray-400 flex-wrap">
-            <span className="not-italic font-sans font-bold uppercase tracking-widest text-xs text-black dark:text-white">{article.sourceName}</span>
-            {(() => {
-              const byline = full.data?.byline || article.author;
-              // Kaynak adıyla aynıysa ("NTV NTV") tekrar etme
-              return byline && byline.trim().toLowerCase() !== article.sourceName.toLowerCase() ? <span>{byline}</span> : null;
-            })()}
-            <time dateTime={article.publishedAt ? new Date(article.publishedAt).toISOString() : undefined} title={timeAgo(article.publishedAt)}>
-              {formatDate(article.publishedAt, true)}
-            </time>
-            <span className="flex items-center gap-1 not-italic font-mono text-xs">
-              <Clock size={12} /> {Math.max(article.readingTime, Math.round(plainText.split(/\s+/).length / 200))} dk okuma
-            </span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <ListenControls speech={speech} onPlay={handleListen} minutes={readMinutes} />
+              {full.status !== 'ready' && (
+                <button
+                  type="button"
+                  onClick={loadFull}
+                  disabled={full.status === 'loading'}
+                  className="btn-outline"
+                  title="Haberin tamamını kaynağından okuma modunda getir (görseller ve videolar dahil)"
+                >
+                  {full.status === 'loading' ? <Loader2 size={14} className="animate-spin" /> : <BookOpen size={14} />} Tamamını oku
+                </button>
+              )}
+              <div className="inline-flex items-center border-[1.5px] border-black dark:border-gray-200" role="group" aria-label="Yazı boyutu">
+                <button type="button" className="w-10 h-10 inline-flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30" onClick={() => changeFontScale(-1)} disabled={fontScale === FONT_SCALES[0]} aria-label="Yazıyı küçült">
+                  <Minus size={14} />
+                </button>
+                <span className="font-serif font-bold text-[15px] px-1 select-none" aria-hidden="true">Aa</span>
+                <button type="button" className="w-10 h-10 inline-flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30" onClick={() => changeFontScale(1)} disabled={fontScale === FONT_SCALES[FONT_SCALES.length - 1]} aria-label="Yazıyı büyüt">
+                  <Plus size={14} />
+                </button>
+              </div>
+              <BookmarkButton item={article} size={19} className="w-10 h-10 justify-center" />
+            </div>
           </div>
         </header>
 
-        <figure className="mb-10">
+        <figure className="wrap mt-8">
           {primaryVideo ? (
-            <VideoPlayer video={primaryVideo} poster={article.image} title={displayTitle} sourceUrl={article.link} />
+            <div className="max-w-[980px]">
+              <VideoPlayer video={primaryVideo} poster={article.image} title={displayTitle} sourceUrl={article.link} />
+            </div>
           ) : (
-            <SmartImage src={article.image} fallback={article.fallbackImage} alt={article.title} eager className="w-full aspect-[16/9]" />
+            <SmartImage src={article.image} fallback={article.fallbackImage} alt={article.title} eager className="w-full aspect-[16/9] lg:aspect-[12/5] halftone" />
           )}
-          <figcaption className="text-right text-xs font-serif italic text-gray-500 mt-2">
+          <figcaption className="mt-2 text-xs text-gray-600 dark:text-gray-400">
             {primaryVideo ? `Video: ${article.sourceName}` : article.isStockImage ? 'Temsili görsel' : `Görsel: ${article.sourceName}`}
           </figcaption>
         </figure>
 
-        {summaryPoints.length > 0 && (
-          <aside className="mb-10 border-l-4 border-black dark:border-white bg-gray-50 dark:bg-dark-card p-6" aria-label="Yapay zeka özeti">
-            <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-black dark:text-white mb-4">
-              <Sparkles size={14} /> AI Özeti · 3 Maddede
-            </h2>
-            <ul className="space-y-3 font-editorial text-gray-800 dark:text-gray-200 leading-relaxed">
-              {summaryPoints.map((point, i) => (
-                <li key={i} className="flex gap-3">
-                  <span className="font-serif font-black text-lg leading-6 text-black dark:text-white">{i + 1}.</span>
-                  <span>{point}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-4 text-[10px] uppercase tracking-widest text-gray-500">Metinden çıkarımsal olarak otomatik oluşturuldu.</p>
-          </aside>
-        )}
+        <div className="wrap mt-10 lg:mt-12 pb-16">
+          <div className="grid lg:grid-cols-[200px_minmax(0,680px)_200px] justify-center gap-x-12">
+            {/* Künye */}
+            <aside aria-label="Haber künyesi" className="hidden lg:flex flex-col gap-5 self-start sticky top-24 pt-2 border-t-2 border-black dark:border-gray-200">
+              <div>
+                <div className="kicker !text-[11px] text-gray-600 dark:text-gray-400">Kaynak</div>
+                <div className="mt-1.5 font-bold text-[15px]">{article.sourceName}</div>
+              </div>
+              {isForeign && (
+                <div>
+                  <div className="kicker !text-[11px] text-gray-600 dark:text-gray-400">Çeviri</div>
+                  <div className="mt-1.5 font-bold text-[15px]">{showTranslated ? `${LANGUAGE_LABELS[article.lang] || article.lang.toUpperCase()} → Türkçe` : 'Orijinal metin'}</div>
+                </div>
+              )}
+              <div>
+                <div className="kicker !text-[11px] text-gray-600 dark:text-gray-400">Metin</div>
+                <div className="mt-1.5 font-bold text-[15px]">{full.data ? 'Okuma modu, tam metin' : isShortContent ? 'Yayıncı özeti' : 'Yayıncı akışı'}</div>
+              </div>
+              <div>
+                <div className="kicker !text-[11px] text-gray-600 dark:text-gray-400">Duygu</div>
+                <div className="mt-1.5 font-bold text-[15px]">{sentiment.label}</div>
+              </div>
+              {keyMarked && (
+                <p className="flex gap-2.5 text-[13px] leading-snug text-gray-700 dark:text-gray-400">
+                  <span className="shrink-0 w-3.5 h-3.5 mt-0.5 bg-hl border-[1.5px] border-black" aria-hidden="true" />
+                  <span><strong className="text-black dark:text-white">Anahtar cümle.</strong> AI, metinde haberin özünü taşıyan cümleyi işaretledi.</span>
+                </p>
+              )}
+            </aside>
 
-        {full.status === 'loading' && (
-          <div className="mb-8 p-5 border border-gray-200 dark:border-dark-border flex items-center gap-3 text-sm text-gray-600 dark:text-gray-400" role="status">
-            <Loader2 size={16} className="animate-spin" /> Haberin tamamı {article.sourceName} sitesinden alınıyor…
-          </div>
-        )}
-
-        {translateOn && translation.status === 'loading' ? (
-          <div className="space-y-3" role="status" aria-label="Çevriliyor">
-            {Array.from({ length: 6 }, (_, i) => (
-              <div key={i} className={`skeleton h-4 ${i % 3 === 2 ? 'w-2/3' : 'w-full'}`} />
-            ))}
-          </div>
-        ) : displayHtml ? (
-          <div
-            style={{ fontSize: `${1.125 * fontScale}rem` }}
-            className="prose dark:prose-invert max-w-none font-editorial leading-loose drop-cap
-                       prose-a:text-black dark:prose-a:text-white prose-a:underline-offset-4 prose-img:my-6
-                       prose-headings:font-serif prose-headings:font-bold prose-blockquote:border-black dark:prose-blockquote:border-white"
-            dangerouslySetInnerHTML={{ __html: displayHtml }}
-          />
-        ) : (
-          <p className="font-editorial leading-loose text-gray-800 dark:text-gray-200" style={{ fontSize: `${1.125 * fontScale}rem` }}>
-            {showTranslated ? translation.title : article.summary}
-          </p>
-        )}
-
-        {extraVideos.map((v, i) => (
-          <div key={i} className="mt-8">
-            <VideoPlayer video={v} title={`${displayTitle} — video`} sourceUrl={article.link} />
-          </div>
-        ))}
-
-        {full.data && (
-          <p className="mt-8 text-xs text-gray-500 border-t border-gray-200 dark:border-dark-border pt-3 flex items-center gap-2">
-            <BookOpen size={12} /> Okuma modu: içerik {full.data.siteName || article.sourceName} sitesinden alındı.{' '}
-            <a href={article.link} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
-              Orijinal sayfa
-            </a>
-          </p>
-        )}
-
-        {isShortContent && full.status !== 'loading' && (
-          <div className="mt-12 p-6 bg-gray-50 border border-gray-200 dark:bg-dark-card dark:border-dark-border text-center">
-            <h2 className="text-lg font-serif font-bold text-black dark:text-white mb-2 uppercase">Haberin Devamı</h2>
-            <p className="text-sm text-gray-600 dark:text-gray-400 font-editorial mb-4">
-              Yayıncı bu haberin yalnızca özetini paylaşıyor. Tamamını görseller ve videolarla birlikte burada okuma modunda açabilir ya da kaynağında
-              okuyabilirsiniz.
-            </p>
-            <div className="flex justify-center gap-3 flex-wrap">
-              <button type="button" onClick={loadFull} className="btn-primary">
-                <BookOpen size={14} /> Tamamını burada oku
-              </button>
-              <a href={article.link} target="_blank" rel="noopener noreferrer" className="btn-outline">
-                {article.sourceName} sitesinde oku <ExternalLink size={13} />
-              </a>
-            </div>
-          </div>
-        )}
-
-        <div className="mt-14 pt-8 border-t-2 border-black dark:border-white flex flex-col sm:flex-row items-center justify-between gap-6">
-          <ShareButtons title={displayTitle} url={article.link || window.location.href} />
-          {!isShortContent && (
-            <a href={article.link} target="_blank" rel="noopener noreferrer" className="btn-primary">
-              Haberin orijinali <ExternalLink size={13} />
-            </a>
-          )}
-        </div>
-
-        {nextArticle && (
-          <Link
-            to={`/haber/${nextArticle.id}`}
-            className="group mt-10 flex items-center justify-between gap-4 border-2 border-black dark:border-white p-5 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition-colors"
-          >
             <div className="min-w-0">
-              <span className="block text-[10px] font-bold uppercase tracking-widest text-gray-500 group-hover:text-gray-300 dark:group-hover:text-gray-600">Sıradaki haber</span>
-              <span className="block font-serif font-bold text-lg leading-snug truncate">
+              {(translation.status === 'error' && translateOn) || full.status === 'error' ? (
+                <p role="alert" className="mb-6 text-sm font-semibold text-accent-600 dark:text-accent-400 border-l-0 border-t-2 border-accent-500 bg-accent-50 dark:bg-accent-700/10 px-4 py-3">
+                  {full.status === 'error' ? full.error : translation.error}
+                </p>
+              ) : null}
+
+              {summaryPoints.length > 0 && (
+                <section aria-label="Yapay zeka özeti" className="mb-10 bg-black text-white dark:bg-dark-card dark:border dark:border-dark-border p-5 md:p-6">
+                  <div className="flex items-center justify-between gap-3 mb-4">
+                    <h2 className="hl-chip !text-xs">
+                      <Sparkles size={12} aria-hidden="true" /> AI özeti · {summaryPoints.length} madde
+                    </h2>
+                    <span className="text-xs text-gray-400">Metinden çıkarımsal</span>
+                  </div>
+                  <ol className="flex flex-col gap-3.5">
+                    {summaryPoints.map((point, i) => (
+                      <li key={i} className="grid grid-cols-[40px_minmax(0,1fr)] gap-2">
+                        <span className="cond font-extrabold text-[28px] leading-none text-hl">{String(i + 1).padStart(2, '0')}</span>
+                        <span className="font-serif text-[17px] leading-snug">{point}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              )}
+
+              {full.status === 'loading' && (
+                <div className="mb-8 p-5 bg-gray-50 dark:bg-dark-card flex items-center gap-3 text-sm text-gray-700 dark:text-gray-400" role="status">
+                  <Loader2 size={16} className="animate-spin" /> Haberin tamamı {article.sourceName} sitesinden alınıyor…
+                </div>
+              )}
+
+              {translateOn && translation.status === 'loading' ? (
+                <div className="space-y-3" role="status" aria-label="Çevriliyor">
+                  {Array.from({ length: 6 }, (_, i) => (
+                    <div key={i} className={`skeleton h-4 ${i % 3 === 2 ? 'w-2/3' : 'w-full'}`} />
+                  ))}
+                </div>
+              ) : displayHtml ? (
+                <div
+                  style={{ fontSize: `${1.25 * fontScale}rem` }}
+                  className="prose dark:prose-invert max-w-none font-serif leading-relaxed drop-cap
+                             prose-p:my-[0.9em] prose-a:underline-offset-4 prose-img:my-6
+                             prose-headings:font-sans prose-headings:font-extrabold prose-headings:uppercase prose-headings:tracking-normal prose-headings:[font-stretch:80%]
+                             prose-blockquote:border-black dark:prose-blockquote:border-gray-200 prose-blockquote:font-serif"
+                  dangerouslySetInnerHTML={{ __html: markedHtml }}
+                />
+              ) : (
+                <p className="font-serif leading-relaxed text-gray-800 dark:text-gray-200" style={{ fontSize: `${1.25 * fontScale}rem` }}>
+                  {showTranslated ? translation.title : article.summary}
+                </p>
+              )}
+
+              {extraVideos.map((v, i) => (
+                <div key={i} className="mt-8">
+                  <VideoPlayer video={v} title={`${displayTitle} — video`} sourceUrl={article.link} />
+                </div>
+              ))}
+
+              {full.data && (
+                <p className="mt-8 p-4 bg-gray-50 dark:bg-dark-card text-sm text-gray-700 dark:text-gray-400 flex items-start gap-2">
+                  <BookOpen size={15} className="shrink-0 mt-0.5" />
+                  <span>
+                    Bu metin <strong className="text-black dark:text-white">{full.data.siteName || article.sourceName}</strong> sitesinden okuma modu ile alındı
+                    {showTranslated && LANGUAGE_LABELS[article.lang] ? ` ve ${fromLanguage(LANGUAGE_LABELS[article.lang])} çevrildi` : ''}.{' '}
+                    <a href={article.link} target="_blank" rel="noopener noreferrer" className="font-bold text-black dark:text-white underline decoration-2 underline-offset-2">
+                      Orijinal sayfa ↗
+                    </a>
+                  </span>
+                </p>
+              )}
+
+              {isShortContent && full.status !== 'loading' && (
+                <div className="mt-12 pt-6 border-t-2 border-black dark:border-gray-200">
+                  <h2 className="kicker !text-[15px] mb-2">Haberin devamı</h2>
+                  <p className="font-serif text-lg text-gray-700 dark:text-gray-400 mb-5">
+                    Yayıncı bu haberin yalnızca özetini paylaşıyor. Tamamını görseller ve videolarla birlikte burada okuma modunda açabilir ya da kaynağında okuyabilirsiniz.
+                  </p>
+                  <div className="flex gap-3 flex-wrap">
+                    <button type="button" onClick={loadFull} className="btn-accent">
+                      <BookOpen size={14} /> Tamamını burada oku
+                    </button>
+                    <a href={article.link} target="_blank" rel="noopener noreferrer" className="btn-outline">
+                      {article.sourceName} sitesinde oku <ExternalLink size={13} />
+                    </a>
+                  </div>
+                </div>
+              )}
+
+              {tags.length > 0 && (
+                <div className="mt-10 flex flex-wrap gap-2">
+                  {tags.map((tag) => (
+                    <Link key={tag} to={`/?q=${encodeURIComponent(tag)}`} className="chip">
+                      #{tag}
+                    </Link>
+                  ))}
+                </div>
+              )}
+
+              <div className="mt-8 pt-6 border-t-2 border-black dark:border-gray-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
+                <ShareButtons title={displayTitle} url={article.link || window.location.href} />
+                {!isShortContent && (
+                  <a href={article.link} target="_blank" rel="noopener noreferrer" className="btn-primary">
+                    Haberin orijinali <ExternalLink size={13} />
+                  </a>
+                )}
+              </div>
+            </div>
+            <div className="hidden lg:block" aria-hidden="true" />
+          </div>
+        </div>
+      </article>
+
+      {nextArticle && (
+        <Link to={`/haber/${nextArticle.id}`} className="group block bg-black text-white dark:bg-dark-card dark:border-y dark:border-dark-border">
+          <div className="wrap py-10 flex items-center justify-between gap-8">
+            <div className="min-w-0">
+              <span className="kicker !text-sm text-hl">Sıradaki haber →</span>
+              <span className="block mt-3 font-serif font-bold text-[28px] md:text-[40px] leading-[1.06] tracking-[-0.02em] max-w-[860px] group-hover:underline decoration-2 underline-offset-[6px] line-clamp-3">
                 {(() => {
                   const t = translationMap[nextArticle.id]?.title || nextArticle.title;
                   return shield ? cleanTitle(t) : t;
                 })()}
               </span>
+              <span className="block mt-3 text-[13px] text-gray-400">
+                {nextArticle.sourceName} · {categoryLabel(nextArticle.category)}
+              </span>
             </div>
-            <ArrowRight size={20} className="shrink-0 group-hover:translate-x-1 transition-transform" />
-          </Link>
-        )}
-      </article>
+            <span className="hidden sm:flex shrink-0 w-[72px] h-[72px] bg-hl text-ink items-center justify-center group-hover:translate-x-1 transition-transform" aria-hidden="true">
+              <ArrowRight size={30} strokeWidth={2.2} />
+            </span>
+          </div>
+        </Link>
+      )}
 
       {related.length > 0 && (
-        <section className="max-w-6xl mx-auto mt-20" aria-label="İlgili haberler">
-          <h2 className="text-2xl font-serif font-bold uppercase tracking-tight text-black dark:text-white border-b-4 border-black dark:border-white pb-3 mb-8">İlgili Haberler</h2>
+        <section className="wrap py-14" aria-labelledby="related-title">
+          <h2 id="related-title" className="kicker !text-[15px] pb-3 mb-8 border-b-2 border-black dark:border-gray-200">
+            İlgili haberler
+          </h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             {related.map((item) => (
               <NewsCard key={item.id} item={item} />

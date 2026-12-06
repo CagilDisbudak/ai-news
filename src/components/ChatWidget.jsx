@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Bot, Maximize2, Minimize2, Send, Sparkles, Trash2, X } from 'lucide-react';
+import { Bot, ExternalLink, Maximize2, Minimize2, Send, Sparkles, Trash2, X } from 'lucide-react';
 import { getReply, getWelcomeMessage, QUICK_SUGGESTIONS } from '../utils/chatAssistant';
 import { useNews } from '../context/NewsContext';
 import { useMarket } from '../context/MarketContext';
 import { usePreferences } from '../context/PreferencesContext';
 import { readJSON, writeJSON, removeKey } from '../utils/storage';
+import { OPEN_ASSISTANT_EVENT } from '../utils/events';
 
-const STORAGE_KEY = 'ai-news-chat-history:v2';
+const STORAGE_KEY = 'ai-news-chat-history:v3';
 const STREAM_CHARS_PER_TICK = 4;
 const STREAM_TICK_MS = 12;
 const MIN_THINK_MS = 350;
@@ -85,7 +86,17 @@ function MessageBubble({ message, onLinkClick, isStreaming }) {
         {!isStreaming && message.links?.length > 0 && (
           <div className="mt-2 pt-2 border-t border-gray-300 dark:border-gray-600 space-y-1.5">
             {message.links.map((link, i) =>
-              link.image ? (
+              /^https?:/.test(link.href) ? (
+                <a
+                  key={`${link.href}-${i}`}
+                  href={link.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1 font-semibold underline underline-offset-2 hover:opacity-70 text-xs"
+                >
+                  {link.label.replace(/\s*↗$/, '')} <ExternalLink size={11} aria-hidden="true" />
+                </a>
+              ) : link.image ? (
                 <NewsLinkCard key={`${link.href}-${i}`} link={link} onClick={onLinkClick} />
               ) : (
                 <Link key={`${link.href}-${i}`} to={link.href} onClick={onLinkClick} className="block font-semibold underline underline-offset-2 hover:opacity-70 text-xs">
@@ -164,6 +175,13 @@ export default function ChatWidget() {
 
   useEffect(() => () => clearTimeout(streamTimer.current), []);
 
+  // Mobil alt sekme çubuğundaki "Asistan" düğmesi
+  useEffect(() => {
+    const open = () => setIsOpen(true);
+    window.addEventListener(OPEN_ASSISTANT_EVENT, open);
+    return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, open);
+  }, []);
+
   useEffect(() => {
     if (!isOpen) return undefined;
     const onKey = (e) => {
@@ -218,7 +236,7 @@ export default function ChatWidget() {
       i = Math.min(i + STREAM_CHARS_PER_TICK, full.length);
       const done = i >= full.length;
       setMessages((prev) =>
-        prev.map((m) => (m.id === id ? { ...m, text: full.slice(0, i), ...(done ? { links: reply.links || [], suggestions: reply.suggestions } : {}) } : m))
+        prev.map((m) => (m.id === id ? { ...m, text: full.slice(0, i), ...(done ? { links: reply.links || [], suggestions: reply.suggestions, context: reply.context } : {}) } : m))
       );
       if (done) setStreamingId(null);
       else streamTimer.current = setTimeout(tick, STREAM_TICK_MS);
@@ -235,9 +253,11 @@ export default function ChatWidget() {
     const myId = ++requestId.current;
     const started = Date.now();
 
+    // Takip soruları için son yanıtın bağlamı ("peki ya Premier Lig?")
+    const previous = [...messages].reverse().find((m) => m.role === 'assistant')?.context || null;
     let reply;
     try {
-      reply = await getReply(trimmed, ctxRef.current);
+      reply = await getReply(trimmed, { ...ctxRef.current, previous });
     } catch {
       reply = { text: 'Bir şeyler ters gitti. Lütfen tekrar deneyin.' };
     }
@@ -322,7 +342,7 @@ export default function ChatWidget() {
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder={currentArticle ? 'Özetle, benzer haberler…' : 'Haber, kur, skor, hava durumu…'}
+                placeholder={currentArticle ? 'Özetle, benzer haberler…' : 'Haber, kur, maç, hava, deprem…'}
                 maxLength={300}
                 className="flex-1 min-w-0 px-3 py-2 text-sm border-2 border-black dark:border-white bg-white dark:bg-dark-bg text-black dark:text-white placeholder-gray-400 focus:outline-none"
                 aria-label="Mesaj yaz"
@@ -344,11 +364,11 @@ export default function ChatWidget() {
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          className="group relative flex items-center justify-center w-14 h-14 rounded-full border-2 border-black dark:border-white bg-black text-white dark:bg-white dark:text-black shadow-lg hover:scale-105 transition-transform"
+          className="group relative hidden lg:flex items-center gap-2.5 h-[52px] pl-3.5 pr-5 border-2 border-black bg-hl text-ink font-extrabold text-sm shadow-hard dark:shadow-hard-paper hover:-translate-y-0.5 transition-transform"
           aria-label="AI Asistanı aç"
         >
-          <Bot size={24} className="group-hover:scale-110 transition-transform" />
-          <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-green-500 border-2 border-white dark:border-black" />
+          <Bot size={20} strokeWidth={2} />
+          Asistana sor
         </button>
       )}
     </div>

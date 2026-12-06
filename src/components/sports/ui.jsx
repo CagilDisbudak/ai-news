@@ -14,12 +14,13 @@ export const pct = (p, digits = 0) => {
   return `%${(p * 100).toFixed(digits)}`;
 };
 
-export function TeamLogo({ src, name, size = 28 }) {
+/** className ile duyarlı boyut verilebilir (ör. "!w-16 !h-16 md:!w-20 md:!h-20") */
+export function TeamLogo({ src, name, size = 28, className = '' }) {
   const [failed, setFailed] = useState(false);
   if (!src || failed) {
     return (
       <span
-        className="inline-flex items-center justify-center rounded-full bg-gray-200 dark:bg-gray-700 text-[10px] font-bold text-gray-600 dark:text-gray-300 shrink-0"
+        className={`inline-flex items-center justify-center rounded-full bg-gray-200 dark:bg-gray-700 text-[10px] font-bold text-gray-600 dark:text-gray-300 shrink-0 ${className}`}
         style={{ width: size, height: size }}
         aria-hidden="true"
       >
@@ -28,7 +29,16 @@ export function TeamLogo({ src, name, size = 28 }) {
     );
   }
   return (
-    <img src={src} alt="" width={size} height={size} loading="lazy" className="object-contain shrink-0" style={{ width: size, height: size }} onError={() => setFailed(true)} />
+    <img
+      src={src}
+      alt=""
+      width={size}
+      height={size}
+      loading="lazy"
+      className={`object-contain shrink-0 ${className}`}
+      style={{ width: size, height: size }}
+      onError={() => setFailed(true)}
+    />
   );
 }
 
@@ -101,7 +111,7 @@ export function OutcomeBar({ home, draw, labels, compact = false }) {
       <div className={`flex w-full overflow-hidden border border-gray-300 dark:border-gray-700 font-black text-white ${compact ? 'h-5 text-[9px]' : 'h-7 text-[10px]'}`}>
         <div style={{ width: `${h}%` }} className="bg-black dark:bg-white dark:text-black flex items-center justify-center">{h >= 12 && `%${h}`}</div>
         <div style={{ width: `${d}%` }} className="bg-gray-400 dark:bg-gray-600 flex items-center justify-center">{d >= 12 && `%${d}`}</div>
-        <div style={{ width: `${a}%` }} className="bg-accent-500 flex items-center justify-center">{a >= 12 && `%${a}`}</div>
+        <div style={{ width: `${a}%` }} className="bg-hl text-ink flex items-center justify-center">{a >= 12 && `%${a}`}</div>
       </div>
       {labels && (
         <div className="flex justify-between text-[10px] font-mono text-gray-500 mt-1 gap-2">

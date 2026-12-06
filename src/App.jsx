@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
-import CurrencyTicker from './components/CurrencyTicker';
+import MobileTabBar from './components/MobileTabBar';
 import ScrollToTop from './components/ScrollToTop';
 import ChatWidget from './components/ChatWidget';
 import Footer from './components/Footer';
@@ -20,23 +20,26 @@ const Player = lazy(() => import('./pages/Player'));
 const Match = lazy(() => import('./pages/Match'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
+// Kendi tam genişlik bantlarını çizen sayfalar; diğerleri ortak sayfa kabına girer
+const isFullBleed = (path) => path === '/' || path === '/finans' || path === '/spor' || path.startsWith('/haber/');
+
 function App() {
   const location = useLocation();
+  const fullBleed = isFullBleed(location.pathname);
 
   return (
     <>
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:bg-black focus:text-white focus:px-4 focus:py-2"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:bg-hl focus:text-ink focus:px-4 focus:py-2 focus:font-bold"
       >
         İçeriğe geç
       </a>
       <ScrollToTop />
       <OfflineBanner />
-      <CurrencyTicker />
       <Navbar />
 
-      <main id="main-content" className="flex-grow w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-10">
+      <main id="main-content" className={`flex-grow w-full ${fullBleed ? '' : 'wrap py-8 md:py-12'}`}>
         <ErrorBoundary key={location.pathname}>
           <Suspense fallback={<PageSpinner />}>
             <Routes>
@@ -57,6 +60,7 @@ function App() {
       <Footer />
       <BackToTop />
       <ChatWidget />
+      <MobileTabBar />
     </>
   );
 }

@@ -198,7 +198,7 @@ export default function Team() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-10 min-w-0">
           <section aria-labelledby="fixtures-title">
-            <h2 id="fixtures-title" className="text-xl font-serif font-bold uppercase text-black dark:text-white border-b-2 border-black dark:border-white pb-2 mb-4 flex items-center gap-2">
+            <h2 id="fixtures-title" className="font-serif font-extrabold text-[26px] tracking-[-0.02em] text-black dark:text-white border-b-2 border-black dark:border-gray-200 pb-2 mb-4 flex items-center gap-2">
               <CalendarDays size={18} /> Kalan Maçlar ve Tahminler
             </h2>
             {fixtures.status === 'loading' || (fixtures.status === 'ready' && !projection && standings.status === 'loading') ? (
@@ -247,7 +247,7 @@ export default function Team() {
           </section>
 
           <section aria-labelledby="recent-title">
-            <h2 id="recent-title" className="text-xl font-serif font-bold uppercase text-black dark:text-white border-b-2 border-black dark:border-white pb-2 mb-4">
+            <h2 id="recent-title" className="font-serif font-extrabold text-[26px] tracking-[-0.02em] text-black dark:text-white border-b-2 border-black dark:border-gray-200 pb-2 mb-4">
               Son Maçlar
             </h2>
             {recent.status === 'loading' ? (
@@ -283,7 +283,7 @@ export default function Team() {
           </section>
 
           <section aria-labelledby="squad-title">
-            <h2 id="squad-title" className="text-xl font-serif font-bold uppercase text-black dark:text-white border-b-2 border-black dark:border-white pb-2 mb-4">
+            <h2 id="squad-title" className="font-serif font-extrabold text-[26px] tracking-[-0.02em] text-black dark:text-white border-b-2 border-black dark:border-gray-200 pb-2 mb-4">
               Kadro ve Oyuncu İstatistikleri
             </h2>
             {roster.status === 'loading' ? (
