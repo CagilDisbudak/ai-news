@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { BarChart3, Sparkles } from 'lucide-react';
 import { describePrediction, predictMatch } from '../../utils/matchPredictor';
+import { predictWithRatings } from '../../utils/ratingModel';
 import { OutcomeBar } from './ui';
 
-export default function Predictor({ teams, rows, preset, leagueName }) {
+export default function Predictor({ teams, rows, preset, leagueName, model }) {
   const [homeId, setHomeId] = useState('');
   const [awayId, setAwayId] = useState('');
   const [result, setResult] = useState(null);
@@ -25,13 +26,16 @@ export default function Predictor({ teams, rows, preset, leagueName }) {
   const analyze = () => {
     if (!canAnalyze) return;
     const rowOf = (t) => rows.find((r) => r.teamId === t.id) || null;
-    const p = predictMatch({
-      home: rowOf(home),
-      away: rowOf(away),
-      rows,
-      homeForm: preset?.home.id === home.id ? preset.home.form : undefined,
-      awayForm: preset?.away.id === away.id ? preset.away.form : undefined,
-    });
+    // Takım modeli hazırsa (maç bazlı Dixon-Coles) onu, değilse puan durumu modelini kullan
+    const p = model?.ratings
+      ? predictWithRatings(model.ratings, home.id, away.id)
+      : predictMatch({
+          home: rowOf(home),
+          away: rowOf(away),
+          rows,
+          homeForm: preset?.home.id === home.id ? preset.home.form : undefined,
+          awayForm: preset?.away.id === away.id ? preset.away.form : undefined,
+        });
     setResult({ ...p, homeName: home.name, awayName: away.name, text: describePrediction(p, home.name, away.name) });
   };
 
@@ -100,9 +104,17 @@ export default function Predictor({ teams, rows, preset, leagueName }) {
             <p className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed font-editorial">{result.text}</p>
           </div>
           <p className="text-[10px] text-gray-500 leading-relaxed">
-            Model: {leagueName} puan durumundan hesaplanan hücum/savunma güçleri, saha avantajı ve Poisson dağılımı (Dixon-Coles). Eğlence amaçlıdır; bahis tavsiyesi
-            değildir.
+            {model?.ratings
+              ? `Model: ${leagueName} bu sezonki ${model.ratings.matches} maçın skorlarından öğrenilen hücum/savunma güçleri (son maçlar daha ağırlıklı), geçen sezonlardan önsel, veriden ölçülen saha avantajı (×${Math.exp(model.ratings.home).toFixed(2)}) ve Dixon-Coles Poisson dağılımı.`
+              : `Model: ${leagueName} puan durumundan hesaplanan hücum/savunma güçleri, saha avantajı ve Poisson dağılımı.`}{' '}
+            Bilgilendirme amaçlıdır; bahis tavsiyesi değildir.
           </p>
+          {model?.backtest && (
+            <p className="text-[10px] font-mono text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-dark-border px-2 py-1.5">
+              Bu sezonun son {model.backtest.matches} maçında isabet %{Math.round(model.backtest.hitRate * 100)} · tahmin hatası (RPS) taban modele göre %
+              {Math.round(model.backtest.improvement * 100)} daha düşük
+            </p>
+          )}
         </div>
       )}
     </div>

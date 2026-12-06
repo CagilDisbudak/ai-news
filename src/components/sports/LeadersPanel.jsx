@@ -4,6 +4,7 @@ import { Crown } from 'lucide-react';
 import useAsync from '../../hooks/useAsync';
 import { fetchKeepers, fetchLeaders, headshotUrl, totalLeagueGames } from '../../services/sportsService';
 import { goldenBootOdds, projectPlayer } from '../../utils/seasonSimulator';
+import { kingOdds, projectKeeperWithModel, projectPlayerWithModel, teamRemainingGoals } from '../../utils/playerModel';
 import { LoadError, MiniBar, PlayerAvatar, SkeletonRows, TeamLink, pct, playerHref } from './ui';
 
 const TABS = [
@@ -25,17 +26,22 @@ function ranks(list, key) {
   });
 }
 
-function ScorersTable({ leagueId, list, statKey, rows, total }) {
+function ScorersTable({ leagueId, list, statKey, rows, total, ratings }) {
   const [showAll, setShowAll] = useState(false);
   const teamInfo = useCallback(
     (id) => {
       const r = rows.find((x) => String(x.teamId) === String(id));
-      return r ? { played: r.played, remaining: Math.max(0, total - r.played) } : null;
+      if (!r) return null;
+      const remaining = Math.max(0, total - r.played);
+      return { played: r.played, remaining, goals: r.gf, remainingGoals: ratings ? teamRemainingGoals(ratings, id, { remaining }) : null };
     },
-    [rows, total]
+    [rows, total, ratings]
   );
   const sorted = useMemo(() => [...list].sort((a, b) => b[statKey] - a[statKey] || a.appearances - b.appearances), [list, statKey]);
-  const odds = useMemo(() => (rows.length ? goldenBootOdds(sorted, teamInfo, { key: statKey }) : {}), [sorted, teamInfo, statKey, rows.length]);
+  const odds = useMemo(() => {
+    if (!rows.length) return {};
+    return ratings ? kingOdds(sorted, teamInfo, { key: statKey }) : goldenBootOdds(sorted, teamInfo, { key: statKey });
+  }, [sorted, teamInfo, statKey, rows.length, ratings]);
   const rankList = ranks(sorted, statKey);
   const visible = showAll ? sorted : sorted.slice(0, 20);
   const label = statKey === 'goals' ? 'Gol' : 'Asist';
@@ -58,7 +64,7 @@ function ScorersTable({ leagueId, list, statKey, rows, total }) {
           <tbody>
             {visible.map((p, i) => {
               const info = teamInfo(p.team.id) || {};
-              const proj = projectPlayer(p, { teamPlayed: info.played, teamRemaining: info.remaining });
+              const proj = ratings ? projectPlayerWithModel(p, info) : projectPlayer(p, { teamPlayed: info.played, teamRemaining: info.remaining });
               const projValue = statKey === 'goals' ? proj.projGoals : proj.projAssists;
               const range = statKey === 'goals' ? proj.goalsRange : proj.assistsRange;
               return (
@@ -102,7 +108,7 @@ function ScorersTable({ leagueId, list, statKey, rows, total }) {
   );
 }
 
-function KeepersTable({ leagueId, keepers, rows, total }) {
+function KeepersTable({ leagueId, keepers, rows, total, ratings }) {
   const sorted = [...keepers].sort((a, b) => b.saves - a.saves);
   return (
     <div className="overflow-x-auto -mx-2">
@@ -125,7 +131,10 @@ function KeepersTable({ leagueId, keepers, rows, total }) {
             const remaining = row ? Math.max(0, total - row.played) : 0;
             const availability = row?.played ? Math.min(1, k.appearances / row.played) : 0.8;
             const csRate = k.appearances ? (k.cleanSheets + 0.25 * 3) / (k.appearances + 3) : 0.25;
-            const projCs = k.cleanSheets + csRate * remaining * availability;
+            const projCs =
+              ratings && row
+                ? projectKeeperWithModel(k, { ratings, teamId: row.teamId, teamRow: row, remaining }).projCleanSheets
+                : k.cleanSheets + csRate * remaining * availability;
             return (
               <tr key={k.id} className="border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-900">
                 <td className="py-2 pl-2 font-bold">{i + 1}</td>
@@ -155,7 +164,8 @@ function KeepersTable({ leagueId, keepers, rows, total }) {
   );
 }
 
-export default function LeadersPanel({ leagueId, rows }) {
+export default function LeadersPanel({ leagueId, rows, model }) {
+  const ratings = model?.ratings || null;
   const [tab, setTab] = useState('goals');
   const leaders = useAsync((signal) => fetchLeaders(leagueId, { signal }), leagueId);
   const keepers = useAsync((signal) => fetchKeepers(leagueId, { signal, limit: 12 }), `${leagueId}:keepers`, { enabled: tab === 'keepers' });
@@ -215,6 +225,7 @@ export default function LeadersPanel({ leagueId, rows }) {
             statKey={tab}
             rows={rows}
             total={total}
+            ratings={ratings}
           />
         ))}
 
@@ -224,12 +235,14 @@ export default function LeadersPanel({ leagueId, rows }) {
         ) : keepers.status === 'error' || !keepers.data?.length ? (
           <LoadError onRetry={keepers.reload} message="Kaleci istatistikleri şu an alınamadı." />
         ) : (
-          <KeepersTable leagueId={leagueId} keepers={keepers.data} rows={rows} total={total} />
+          <KeepersTable leagueId={leagueId} keepers={keepers.data} rows={rows} total={total} ratings={ratings} />
         ))}
 
       <p className="mt-4 text-[10px] text-gray-500 leading-relaxed">
-        Tahmin: oyuncunun maç başı katkısı (az maçta ortalamaya doğru küçültülerek), takımın kalan maç sayısı ve forma şansı. Krallık olasılığı ilk 15 aday
-        için 5.000 Poisson simülasyonuyla hesaplanır. KUR% = kurtarış / (kurtarış + yenilen gol). Veri: ESPN.
+        {ratings
+          ? 'Tahmin: oyuncunun takım gollerindeki payı (Gamma-Poisson ile küçültülerek) × takımın kalan maçlarda modelden beklenen golleri × forma şansı. Krallık olasılığı ilk 15 aday için, paydaki belirsizlik de örneklenerek 5.000 simülasyonla hesaplanır.'
+          : 'Tahmin: oyuncunun maç başı katkısı (az maçta ortalamaya doğru küçültülerek), takımın kalan maç sayısı ve forma şansı. Krallık olasılığı ilk 15 aday için 5.000 Poisson simülasyonuyla hesaplanır.'}{' '}
+        KUR% = kurtarış / (kurtarış + yenilen gol). Veri: ESPN.
       </p>
     </div>
   );

@@ -190,6 +190,7 @@ export const RANGE_DAYS = (range, now = new Date()) => {
   if (range === '1M') return 30;
   if (range === '3M') return 90;
   if (range === 'YTD') return Math.max(14, Math.floor((now - new Date(now.getFullYear(), 0, 1)) / 86400000));
+  if (range === '3Y') return 1095; // model eğitimi için uzun geçmiş (CoinGecko ücretsiz katmanda 365 günle sınırlı)
   return 365;
 };
 

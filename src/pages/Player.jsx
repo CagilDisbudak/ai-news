@@ -5,6 +5,8 @@ import { LoadError, PlayerAvatar, POSITION_TR, SkeletonRows, StatTile, TeamLink,
 import { PageSpinner } from '../components/Skeletons';
 import useAsync from '../hooks/useAsync';
 import useDocumentTitle from '../hooks/useDocumentTitle';
+import useLeagueModel from '../hooks/useLeagueModel';
+import { projectKeeperWithModel, projectPlayerWithModel, teamRemainingGoals } from '../utils/playerModel';
 import { fetchAthlete, fetchLeaders, fetchStandings, fetchTeamFixtures, leagueById, totalLeagueGames } from '../services/sportsService';
 import { projectKeeper, projectPlayer } from '../utils/seasonSimulator';
 
@@ -90,7 +92,7 @@ export default function Player() {
   const leaders = useAsync((signal) => fetchLeaders(leagueId, { signal }), leagueId);
   const a = athlete.data;
   const isKeeper = a?.position === 'G';
-  const fixtures = useAsync((signal) => fetchTeamFixtures(leagueId, a.teamId, { signal }), `${leagueId}:${a?.teamId}:fx`, { enabled: Boolean(a?.teamId && isKeeper) });
+  const fixtures = useAsync((signal) => fetchTeamFixtures(leagueId, a.teamId, { signal }), `${leagueId}:${a?.teamId}:fx`, { enabled: Boolean(a?.teamId) });
 
   useDocumentTitle(a?.name || 'Oyuncu');
 
@@ -99,6 +101,7 @@ export default function Player() {
   const total = totalLeagueGames(leagueId, rows.length);
   const remaining = row ? Math.max(0, total - row.played) : 0;
   const s = useMemo(() => a?.stats || {}, [a]);
+  const model = useLeagueModel(leagueId, { rows });
 
   const ranks = useMemo(() => {
     if (!leaders.data || !a) return {};
@@ -113,6 +116,19 @@ export default function Player() {
 
   const projection = useMemo(() => {
     if (!a || !row) return null;
+    const ratings = model.ratings;
+    if (ratings) {
+      if (isKeeper) {
+        return projectKeeperWithModel(
+          { appearances: s.appearances, saves: s.saves, goalsConceded: s.goalsConceded, cleanSheets: s.cleanSheet },
+          { ratings, teamId: row.teamId, teamRow: row, fixtures: fixtures.data || [], remaining }
+        );
+      }
+      return projectPlayerWithModel(
+        { goals: s.totalGoals || 0, assists: s.goalAssists || 0, appearances: s.appearances || 0 },
+        { played: row.played, remaining, goals: row.gf, remainingGoals: teamRemainingGoals(ratings, row.teamId, { fixtures: fixtures.data || [], remaining }) }
+      );
+    }
     if (isKeeper) {
       return projectKeeper(
         { appearances: s.appearances, saves: s.saves, goalsConceded: s.goalsConceded, cleanSheets: s.cleanSheet },
@@ -120,7 +136,7 @@ export default function Player() {
       );
     }
     return projectPlayer({ goals: s.totalGoals || 0, assists: s.goalAssists || 0, appearances: s.appearances || 0 }, { teamPlayed: row.played, teamRemaining: remaining });
-  }, [a, row, rows, s, isKeeper, fixtures.data, remaining]);
+  }, [a, row, rows, s, isKeeper, fixtures.data, remaining, model.ratings]);
 
   if (athlete.status === 'loading') return <PageSpinner label="Oyuncu bilgileri yükleniyor..." />;
   if (athlete.status === 'error' || !a) return <LoadError onRetry={athlete.reload} message="Oyuncu bilgisi şu an alınamadı." />;
@@ -254,8 +270,8 @@ export default function Player() {
             )}
             <p className="mt-5 pt-4 border-t border-gray-200 dark:border-dark-border text-[10px] text-gray-500 leading-relaxed">
               {isKeeper
-                ? 'Gol yememe olasılığı, kalan her maçta rakibin beklenen golünden (Poisson) hesaplanır.'
-                : 'Maç başı katkı, az maçta ortalamaya doğru küçültülerek kalan maçlara yansıtılır; aralık Poisson dağılımından gelir.'}{' '}
+                ? 'Gol yememe olasılığı, kalan her maçta rakibin modelden beklenen golünden (Poisson) hesaplanır.'
+                : 'Oyuncunun takım gollerindeki payı (küçültülerek) × takımın kalan maçlarda rakiplerine göre beklenen golleri × forma şansı; aralık paydaki belirsizlik de örneklenerek hesaplanır.'}{' '}
               Bilgilendirme amaçlıdır. Veri: ESPN.
             </p>
           </section>

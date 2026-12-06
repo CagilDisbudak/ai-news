@@ -44,79 +44,32 @@ canlı piyasa verileri ve Monte Carlo senaryoları · spor istatistikleri ve sez
 | 🌍 **Otomatik çeviri** | Almanca ve İngilizce haberler akışta ve haber sayfasında Türkçe görünür; orijinaline tek tıkla dönülür |
 | 📖 **Okuma modu** | Yalnızca özet paylaşan kaynaklarda haberin tamamı görselleri ve videolarıyla birlikte burada açılır |
 | ⚽ **Spor analitiği** | 9 lig: canlı skorlar, puan durumu, gol/asist krallığı, kaleciler, takım ve oyuncu sayfaları |
-| 🔮 **Tahmin motorları** | Poisson maç tahmini, 4.000 sezon simülasyonu, oyuncu projeksiyonları, finans senaryoları |
-| 🤖 **AI asistan** | "100 dolar kaç TL?", "Şampiyon kim olur?", "Ankara hava durumu" gibi sorulara canlı veriyle yanıt |
-| ⚡ **Sunucusuz** | API anahtarı veya backend gerekmez; GitHub Pages üzerinde statik olarak çalışır |
-
----
-
-## 🗞️ Haber Deneyimi
-
-- **Manşet düzeni:** son dakika şeridi, gündemdeki konular ve sonsuz kaydırma
-- **Akıllı arama:** Türkçe karakter ve büyük/küçük harf duyarsız; çevrilmiş metinlerde de arar (`/` kısayolu)
-- **Paylaşılabilir filtreler:** kategori, kaynak, dil ve arama URL'de tutulur (`#/?kategori=dünya&dil=yabanci`)
-- **AI özeti:** uzun haberlerde 3 maddelik çıkarımsal özet (Türkçe kök bulma ile TextRank benzeri)
-- **Duygu analizi ve Sakin Mod:** her habere Pozitif/Nötr/Negatif etiketi; olumsuz haberleri gizleyebilirsiniz
-- **Clickbait Kalkanı:** "SON DAKİKA:", "İşte detaylar", "Görenler şaşkına döndü" gibi kalıpları sadeleştirir
-- **Sesli dinleme:** Web Speech API ile Türkçe, Almanca veya İngilizce okuma
-- **Kişisel:** haber kaydetme, okundu işareti, yazı boyutu ayarı, karanlık tema
-- **Dayanıklılık:** önbellek sayesinde anında açılış, çevrimdışı uyarısı, otomatik yenileme ("5 yeni haber" bildirimi)
-
-<div align="center">
-<img src="docs/media/mobile.png" alt="Mobil görünüm: ana sayfa, sezon tahmini ve finans merkezi" width="760" />
-</div>
-
----
-
-## 🌍 Çok Dilli Haberler ve Otomatik Çeviri
-
-Almanca (Tagesschau, Der Spiegel, Deutsche Welle, heise online, kicker) ve İngilizce (NASA) kaynaklar akışta doğrudan Türkçe görünür.
-
-- **Toplu çeviri:** onlarca başlık ve özet tek istekte çevrilir; kaynak dil otomatik tespit edilir
-- **Yapıyı koruyan makale çevirisi:** paragraflar, ara başlıklar, listeler ve görsel altyazıları ayrı ayrı çevrilir; görseller ve videolar yerinde kalır
-- **Türkçe analiz:** duygu analizi ve etiketler, çeviriden sonra Türkçe metin üzerinden yeniden hesaplanır
-- **Kalıcı önbellek:** aynı metin bir daha çevrilmez
-- **Kontrol sizde:** "Otomatik Çeviri" ve "Yabancı Basın" filtreleri; haber sayfasında "Orijinal" düğmesi
-
-<div align="center">
-<img src="docs/media/translate.gif" alt="Almanca haberlerin otomatik Türkçe çevirisi, çevirinin açılıp kapatılması ve çevrilmiş haber sayfası" width="800" />
-</div>
-
----
-
-## 📖 Okuma Modu ve Videolar
-
-- **Okuma modu:** "Tamamını oku" düğmesi haberin kaynağındaki tam metni getirir. Asıl makale; menüler, reklamlar ve diğer gürültüden **Mozilla Readability** (Firefox Okuma Modu'nun algoritması) ile ayıklanır ve DOMPurify ile temizlenir.
-- **Videolar:**
-  - Sayfadaki HLS (m3u8), MP4 ve YouTube videoları otomatik bulunur
-  - HLS akışları Safari'de yerel olarak, diğer tarayıcılarda hls.js ile oynatılır
-  - **Video** kategorisi DW Türkçe, Euronews Türkçe ve TRT Haber'in son videolarını gizlilik dostu YouTube oynatıcısıyla sunar
-- Okuma modu içeriği her zaman kaynak adı ve orijinal sayfa bağlantısıyla gösterilir.
-
-<div align="center">
-<img src="docs/media/reader-video.gif" alt="Okuma modu: haberin tamamı ve içindeki videonun oynatılması" width="800" />
-</div>
-
----
-
-## ⚽ Spor Merkezi ve Tahminler
-
-**9 lig:** Süper Lig, Şampiyonlar Ligi, Avrupa Ligi, Konferans Ligi, Premier Lig, La Liga, Bundesliga, Serie A, Ligue 1
-
-- **Maçlar:** canlı skorlar (30 sn'de bir yenilenir), gol ve kart dakikaları, son 5 maç formu
-- **Puan durumu:** Şampiyonlar Ligi, Avrupa ve küme düşme bölgeleri renkli
-- **Oyuncu istatistikleri:** gol krallığı, asist krallığı, kaleciler (kurtarış, kurtarış oranı, gol yemediği maç)
-- **Takım sayfaları:** kadro ve oyuncu istatistikleri, sakatlar, son maçlar, kalan her maç için kazanma olasılığı
-- **Oyuncu sayfaları:** dakika, şut, pas, top kapma, kalecilik istatistikleri; 90 dakika başına değerler
-
-**Tahmin motorları**
+| 🔮 **Tahmin motorları**
 
 | Model | Yöntem |
 | --- | --- |
-| Maç tahmini | Hücum/savunma güçleri + saha avantajı + Poisson (Dixon-Coles): kazanma olasılıkları, xG, 2.5 üst/alt, karşılıklı gol, olası skorlar |
-| Sezon sonu | Kalan tüm maçlar 4.000 kez simüle edilir: beklenen puan (%80 aralık), şampiyonluk, Avrupa ve küme düşme olasılıkları |
-| Krallıklar | Maç başı katkı, küçültme (shrinkage) ve forma şansıyla gol/asist projeksiyonu ve krallık olasılığı |
-| Kaleciler | Kalan her maçta rakibin beklenen golünden gol yememe ve kurtarış projeksiyonu |
+| Takım gücü | Zaman ağırlıklı **Dixon-Coles Poisson regresyonu**: her maçın skorundan ev/deplasman ayrımıyla hücum ve savunma gücü; son maçlar daha ağırlıklı; geçen iki sezondan önsel; saha avantajı ve düşük skor düzeltmesi (ρ) veriden |
+| Maç tahmini | Kazanma olasılıkları, beklenen goller (xG), 2.5 üst/alt, karşılıklı gol, olası skorlar |
+| Sezon sonu | Kalan tüm maçlar 4.000 kez simüle edilir; her simülasyonda takım güçleri **belirsizlikleriyle yeniden örneklenir** (aşırı kesin olasılıklar yok) |
+| Krallıklar | Oyuncunun takım gollerindeki payı (Gamma-Poisson küçültme) × takımın kalan maçlardaki beklenen golleri × forma şansı |
+| Kaleciler | Kalan her maçta rakibin beklenen golünden gol yememe olasılığı |
+
+**Doğrulama:** Modeller 6 ligde (Süper Lig, Premier Lig, La Liga, Bundesliga, Serie A, Ligue 1) iki sezonluk gerçek maçlarla **haftalık geriye dönük test** edildi. Her hafta yalnızca öncesindeki verilerle eğitildi ve sonraki haftanın maçlarını tahmin etti.
+
+| Ölçüt (2.582 maç) | Taban çizgisi | Önceki model | **Yeni model** |
+| --- | --- | --- | --- |
+| RPS (düşük iyi) | 0,2308 | 0,2082 | **0,2021** |
+| Log kaybı | 1,078 | 1,010 | **0,993** |
+| İsabet (en olası sonuç) | %43,8 | %50,2 | **%51,3** |
+| Sezon başı RPS (ilk 7 hafta) | 0,2292 | 0,2195 | **0,2064** |
+
+| Sezon sonu tahmini (geçen sezonun ¼, ½, ¾ noktalarından) | Önceki | **Yeni** |
+| --- | --- | --- |
+| Puan hatası (ortalama) | 4,78 | **4,55** |
+| Şampiyonluk Brier | 0,0082 | **0,0060** |
+| Küme düşme Brier | 0,0690 | **0,0620** |
+
+Olasılıklar kalibre: model bir takıma %60–70 favori dediği maçların %67'sini, %80–90 dediklerinin %85'ini o takım kazandı. Sitede her lig için bu sezonun son haftalarındaki canlı isabet de gösteriliyor.
 
 <div align="center">
 <img src="docs/media/sports.gif" alt="Spor merkezi: canlı maçlar, AI tahmin, puan durumu, gol krallığı, sezon tahmini ve takım sayfası" width="800" />
@@ -129,7 +82,8 @@ Almanca (Tagesschau, Der Spiegel, Deutsche Welle, heise online, kicker) ve İngi
 - **Anlık kotasyonlar:** USD, EUR ve GBP/TRY, **gram altın**, ons altın, gümüş, Bitcoin, Ethereum; günlük ve 24 saatlik değişimle
 - **Grafik:** gerçek geçmiş veri (1H–1Y), trend projeksiyonu ve %95 güven bandı
 - **AI teknik analiz:** RSI(14), hareketli ortalamalar, volatilite
-- **AI senaryo tahmini:** 1 yıllık gerçek günlük getirilerle tarihsel bootstrap Monte Carlo. 7/30/90/180 gün için medyan, %80 aralık, yükselme olasılığı, iyi ve kötü senaryolar
+- **AI senaryo tahmini:** **Filtrelenmiş tarihsel simülasyon** (EWMA/GARCH oynaklık, gerçek şokların yeniden örneklenmesi, anlamlılığa göre küçültülen trend ve trend belirsizliği). 7/30/90/180 gün için medyan, %80 aralık, yükselme olasılığı, iyi ve kötü senaryolar. Grafikte de model medyanı ve %80 bandı gösterilir.
+- **Kalibrasyon:** Döviz kurlarında 3 yıllık testte %80 aralıklar gerçekleşmelerin %80–83'ünü kapsadı (önceki modelde %83–90, gereğinden genişti). USD/TRY'de 21 günlük kayıp (pinball) %20 azaldı. Panel, seçilen varlıkta kendi geçmiş testini canlı gösterir.
 - **Dönüştürücü:** 160+ para birimi, altın ve kripto; Türkçe (`1.250,50`) ve İngilizce (`1,250.50`) sayı biçimleri
 
 <div align="center">

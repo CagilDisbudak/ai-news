@@ -14,6 +14,7 @@
 import { isEuropeZone, isRelegationZone } from '../services/sportsService';
 import { expectedGoals, leagueAverage, predictMatch } from './matchPredictor';
 import { mulberry32, samplePoisson } from './random';
+import { predictWithRatings, simulateWithRatings } from './ratingModel';
 
 export { mulberry32, samplePoisson };
 
@@ -110,13 +111,23 @@ export function simulateSeason({ rows, fixtures = [], totalGames = null, sims = 
     }
   }
 
-  // Bölgeler bugünkü tabloda o sıradaki takımın notundan okunur (lige göre değişir)
+  return summarizeSimulation(rows, {
+    rankCounts,
+    samples: pointSamples,
+    sum: pointSum,
+    sims,
+    fixtures: matches.length,
+    virtualGames: virtual.length,
+  });
+}
+
+/** Simülasyon sayaçlarından takım bazında beklenen puan, aralık ve bölge olasılıkları */
+export function summarizeSimulation(rows, { rankCounts, samples, sum, sims, fixtures, virtualGames }) {
   const byRank = [...rows].sort((a, b) => a.rank - b.rank);
   const zoneAt = byRank.map((r) => r.zone || null);
-
   const teams = rows.map((r, i) => {
     const rankProbs = Array.from(rankCounts[i], (c) => c / sims);
-    const sorted = Array.from(pointSamples[i]).sort((a, b) => a - b);
+    const sorted = Array.from(samples[i]).sort((a, b) => a - b);
     let europe = 0;
     let relegation = 0;
     const zoneProbs = {};
@@ -128,7 +139,7 @@ export function simulateSeason({ rows, fixtures = [], totalGames = null, sims = 
     });
     return {
       ...r,
-      expPoints: pointSum[i] / sims,
+      expPoints: sum[i] / sims,
       pointsLow: percentile(sorted, 0.1),
       pointsHigh: percentile(sorted, 0.9),
       expRank: rankProbs.reduce((acc, p, pos) => acc + p * (pos + 1), 0),
@@ -139,10 +150,14 @@ export function simulateSeason({ rows, fixtures = [], totalGames = null, sims = 
       rankProbs,
     };
   });
-
   teams.sort((a, b) => b.expPoints - a.expPoints || a.expRank - b.expRank);
-  const zoneOrder = [...new Set(zoneAt.filter(Boolean))];
-  return { teams, fixtures: matches.length, virtualGames: virtual.length, sims, zoneOrder };
+  return { teams, fixtures, virtualGames, sims, zoneOrder: [...new Set(zoneAt.filter(Boolean))] };
+}
+
+/** Takım modeliyle (parametre belirsizliği dahil) sezon simülasyonu */
+export function simulateSeasonWithModel({ rows, fixtures = [], ratings, totalGames = null, sims = 4000, seed = 2026 }) {
+  const raw = simulateWithRatings({ rows, fixtures, ratings, totalGames, sims, seed });
+  return raw ? summarizeSimulation(rows, raw) : { teams: [], fixtures: 0, sims: 0, zoneOrder: [] };
 }
 
 /* ------------------------------------------------------------------ */
@@ -238,7 +253,7 @@ export function projectKeeper(keeper, { teamRow, rows = [], fixtures = [], teamR
 }
 
 /** Takımın kendi fikstüründen beklenen sezon sonu puanı ve maç bazında olasılıklar */
-export function projectTeam(teamRow, { rows = [], fixtures = [], totalGames = null }) {
+export function projectTeam(teamRow, { rows = [], fixtures = [], totalGames = null, ratings = null }) {
   if (!teamRow) return null;
   const id = String(teamRow.teamId);
   let exp = 0;
@@ -249,7 +264,11 @@ export function projectTeam(teamRow, { rows = [], fixtures = [], totalGames = nu
       const isHome = String(f.home?.id) === id;
       const oppId = String(isHome ? f.away?.id : f.home?.id);
       const opp = rows.find((r) => String(r.teamId) === oppId) || null;
-      const pred = isHome ? predictMatch({ home: teamRow, away: opp, rows }) : predictMatch({ home: opp, away: teamRow, rows });
+      const pred = ratings
+        ? predictWithRatings(ratings, f.home?.id, f.away?.id)
+        : isHome
+          ? predictMatch({ home: teamRow, away: opp, rows })
+          : predictMatch({ home: opp, away: teamRow, rows });
       const win = isHome ? pred.probs.home : pred.probs.away;
       const loss = isHome ? pred.probs.away : pred.probs.home;
       const draw = pred.probs.draw;

@@ -11,6 +11,7 @@ import SeasonProjection from '../components/sports/SeasonProjection';
 import { LoadError } from '../components/sports/ui';
 import { useNews } from '../context/NewsContext';
 import useAsync from '../hooks/useAsync';
+import useLeagueModel from '../hooks/useLeagueModel';
 import useDocumentTitle from '../hooks/useDocumentTitle';
 import { fetchScoreboard, fetchStandings, LEAGUES } from '../services/sportsService';
 
@@ -153,6 +154,7 @@ const Sports = () => {
   const standings = useAsync((signal) => fetchStandings(leagueId, { signal }), leagueId);
   const rows = useMemo(() => standings.data?.rows || [], [standings.data]);
   const teams = useMemo(() => rows.map((r) => ({ id: r.teamId, name: r.name })).sort((a, b) => a.name.localeCompare(b.name, 'tr')), [rows]);
+  const model = useLeagueModel(leagueId, { rows });
   const sportsNews = useMemo(() => items.filter((i) => i.category === 'spor').slice(0, 5), [items]);
 
   const setParam = (key, value, defaultValue) => {
@@ -233,7 +235,7 @@ const Sports = () => {
 
           {tab === 'oyuncular' && (
             <section aria-label="Oyuncu istatistikleri">
-              <LeadersPanel key={leagueId} leagueId={leagueId} rows={rows} />
+              <LeadersPanel key={leagueId} leagueId={leagueId} rows={rows} model={model} />
             </section>
           )}
 
@@ -246,7 +248,7 @@ const Sports = () => {
               {standings.status === 'loading' ? (
                 <div className="skeleton h-64" />
               ) : (
-                <SeasonProjection key={leagueId} leagueId={leagueId} rows={rows} standingsStatus={standings.status} onRetry={standings.reload} />
+                <SeasonProjection key={leagueId} leagueId={leagueId} rows={rows} standingsStatus={standings.status} onRetry={standings.reload} model={model} />
               )}
             </section>
           )}
@@ -257,7 +259,7 @@ const Sports = () => {
             <h2 id="predictor-title" className="panel-title mb-5 flex items-center gap-2">
               <Zap size={16} /> AI Maç Tahmini
             </h2>
-            <Predictor teams={teams} rows={rows} preset={preset} leagueName={league.name} />
+            <Predictor teams={teams} rows={rows} preset={preset} leagueName={league.name} model={model} />
           </section>
 
           {tab !== 'puan' && (

@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom';
 import { Crown, Shield, TrendingDown, Trophy } from 'lucide-react';
 import useAsync from '../../hooks/useAsync';
 import { fetchLeaders, fetchRemainingFixtures, headshotUrl, leagueById, totalLeagueGames, zoneLabel } from '../../services/sportsService';
-import { goldenBootOdds, simulateSeason } from '../../utils/seasonSimulator';
+import { simulateSeason, simulateSeasonWithModel } from '../../utils/seasonSimulator';
+import { kingOdds, teamRemainingGoals } from '../../utils/playerModel';
+import { goldenBootOdds } from '../../utils/seasonSimulator';
 import { LoadError, MiniBar, PlayerAvatar, SkeletonRows, TeamLink, TeamLogo, pct, playerHref, teamHref } from './ui';
 
 const SIMS = 4000;
@@ -30,32 +32,43 @@ function Highlight({ icon: Icon, label, title, value, href, logo }) {
   );
 }
 
-export default function SeasonProjection({ leagueId, rows, standingsStatus, onRetry }) {
+export default function SeasonProjection({ leagueId, rows, standingsStatus, onRetry, model }) {
   const league = leagueById(leagueId);
   const fixtures = useAsync((signal) => fetchRemainingFixtures(leagueId, { signal }), leagueId);
   const leaders = useAsync((signal) => fetchLeaders(leagueId, { signal }), leagueId);
   const total = totalLeagueGames(leagueId, rows.length);
   const [sim, setSim] = useState(null);
 
-  // Simülasyon ~100 ms sürer: iskelet görünsün diye bir sonraki karede çalıştır
+  const ratings = model?.ratings || null;
+  const modelSettled = !model || model.status !== 'loading';
+
+  // Simülasyon ~150 ms sürer: iskelet görünsün diye bir sonraki karede çalıştır
   useEffect(() => {
-    if (!fixtures.data || !rows.length) return undefined;
+    if (!fixtures.data || !rows.length || !modelSettled) return undefined;
     setSim(null);
-    const t = setTimeout(() => setSim(simulateSeason({ rows, fixtures: fixtures.data, totalGames: total, sims: SIMS })), 30);
+    const t = setTimeout(() => {
+      setSim(
+        ratings
+          ? simulateSeasonWithModel({ rows, fixtures: fixtures.data, ratings, totalGames: total, sims: SIMS })
+          : simulateSeason({ rows, fixtures: fixtures.data, totalGames: total, sims: SIMS })
+      );
+    }, 30);
     return () => clearTimeout(t);
-  }, [fixtures.data, rows, total]);
+  }, [fixtures.data, rows, total, ratings, modelSettled]);
 
   const boot = useMemo(() => {
     const list = leaders.data?.goals;
     if (!list?.length || !rows.length) return null;
     const info = (id) => {
       const r = rows.find((x) => String(x.teamId) === String(id));
-      return r ? { played: r.played, remaining: Math.max(0, total - r.played) } : null;
+      if (!r) return null;
+      const remaining = Math.max(0, total - r.played);
+      return { played: r.played, remaining, goals: r.gf, remainingGoals: teamRemainingGoals(ratings, id, { fixtures: fixtures.data || [], remaining }) };
     };
-    const odds = goldenBootOdds(list, info);
+    const odds = ratings ? kingOdds(list, info) : goldenBootOdds(list, info);
     const best = [...list].sort((a, b) => (odds[b.id] || 0) - (odds[a.id] || 0))[0];
     return best ? { player: best, p: odds[best.id] || 0 } : null;
-  }, [leaders.data, rows, total]);
+  }, [leaders.data, rows, total, ratings, fixtures.data]);
 
   if (standingsStatus === 'error') return <LoadError onRetry={onRetry} message="Tahmin için puan durumu alınamadı." />;
   if (fixtures.status === 'error') return <LoadError onRetry={fixtures.reload} message="Kalan fikstür şu an alınamadı." />;
@@ -203,9 +216,14 @@ export default function SeasonProjection({ leagueId, rows, standingsStatus, onRe
       </div>
 
       <p className="mt-4 text-[10px] text-gray-500 leading-relaxed">
-        Yöntem: Kalan {sim.fixtures} maçın her biri, takımların bu sezonki hücum/savunma güçleri ve saha avantajıyla hesaplanan beklenen gollerle
-        (Poisson) {sim.sims.toLocaleString('tr-TR')} kez oynatıldı{sim.virtualGames ? `; fikstürü henüz açıklanmamış ${sim.virtualGames} maç ortalama rakibe karşı simüle edildi` : ''}.
-        Eşitlikte averaj kullanılır. Olasılıklar bilgilendirme amaçlıdır; bahis tavsiyesi değildir.
+        Yöntem: Kalan {sim.fixtures} maç {sim.sims.toLocaleString('tr-TR')} kez oynatıldı.{' '}
+        {ratings
+          ? `Takım güçleri bu sezonki ${ratings.matches} maçın skorlarından (son maçlar daha ağırlıklı) ve geçen sezonların önselinden öğrenildi; her simülasyonda güçler belirsizlikleriyle yeniden örneklenir, bu yüzden sezon başında olasılıklar aşırı kesin çıkmaz.`
+          : 'Takım güçleri puan durumundaki atılan/yenilen gollerden hesaplandı.'}
+        {sim.virtualGames ? ` Fikstürü henüz açıklanmamış ${sim.virtualGames} maç ortalama rakibe karşı simüle edildi.` : ''} Eşitlikte averaj kullanılır. Olasılıklar
+        bilgilendirme amaçlıdır; bahis tavsiyesi değildir.
+        {model?.backtest &&
+          ` Geçmiş sezonda yapılan geriye dönük testte bu model sezon sonu puanlarını ortalama ±4,6 puan hatayla tahmin etti; bu sezonun son ${model.backtest.matches} maçında maç sonucu isabeti %${Math.round(model.backtest.hitRate * 100)}.`}
       </p>
     </div>
   );

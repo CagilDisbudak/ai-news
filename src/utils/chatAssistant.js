@@ -7,8 +7,11 @@
  */
 import { categoryLabel, CATEGORY_LABELS } from '../config/feeds';
 import { cross } from '../services/marketService';
-import { fetchKeepers, fetchLeaders, fetchRemainingFixtures, fetchScoreboard, fetchStandings, LEAGUES, totalLeagueGames } from '../services/sportsService';
-import { goldenBootOdds, simulateSeason } from './seasonSimulator';
+import {
+  fetchKeepers, fetchLeaders, fetchPreviousStandings, fetchRemainingFixtures, fetchScoreboard, fetchSeasonResults, fetchStandings, LEAGUES, totalLeagueGames,
+} from '../services/sportsService';
+import { goldenBootOdds, simulateSeason, simulateSeasonWithModel } from './seasonSimulator';
+import { blendPriors, fitRatings, priorsFromStandings } from './ratingModel';
 import { DEFAULT_LOCATION, fetchWeather, readWeatherCache } from '../services/weatherService';
 import { fetchJSON } from '../services/http';
 import { findRelated, searchNews } from './news';
@@ -451,7 +454,23 @@ async function seasonReply(q, services) {
   try {
     const [{ rows }, fixtures] = await Promise.all([services.standings(leagueId), services.fixtures(leagueId)]);
     if (!rows.length) throw new Error('boş');
-    const sim = simulateSeason({ rows, fixtures, totalGames: totalLeagueGames(leagueId, rows.length), sims: 2000 });
+    // Maç bazlı takım modeli (varsa); yoksa puan durumu modeli
+    let ratings = null;
+    if (services.results) {
+      try {
+        const [results, prev] = await Promise.all([services.results(leagueId), services.previousStandings ? services.previousStandings(leagueId).catch(() => [[], []]) : [[], []]]);
+        if (results?.length) {
+          const priors = blendPriors(priorsFromStandings(prev?.[0] || []), priorsFromStandings(prev?.[1] || []));
+          ratings = fitRatings(results, { priors, teamIds: rows.map((r) => r.teamId) });
+        }
+      } catch {
+        ratings = null;
+      }
+    }
+    const totalGames = totalLeagueGames(leagueId, rows.length);
+    const sim = ratings
+      ? simulateSeasonWithModel({ rows, fixtures, ratings, totalGames, sims: 2000 })
+      : simulateSeason({ rows, fixtures, totalGames, sims: 2000 });
     const title = [...sim.teams].sort((a, b) => b.title - a.title).slice(0, 3);
     const lines = title.map((t) => `• **${t.name}** — şampiyonluk ${pctText(t.title)} (tahmini ${Math.round(t.expPoints)} puan)`);
     let text = `${league.flag} **${league.name}** sezon sonu tahmini (${sim.sims.toLocaleString('tr-TR')} simülasyon):\n${lines.join('\n')}`;
@@ -545,6 +564,8 @@ const DEFAULT_SERVICES = {
   leaders: (league) => fetchLeaders(league),
   keepers: (league) => fetchKeepers(league, { limit: 8 }),
   fixtures: (league) => fetchRemainingFixtures(league),
+  results: (league) => fetchSeasonResults(league),
+  previousStandings: (league) => fetchPreviousStandings(league),
   weather: (loc) => fetchWeather(loc),
   geocode,
 };

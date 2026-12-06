@@ -36,13 +36,13 @@ describe('indicators', () => {
     expect(v).toBeLessThan(70);
   });
 
-  it('projeksiyon son noktadan sonra başlar ve 1Y için boş döner', () => {
+  it('projeksiyon son noktadan sonra başlar', () => {
     const history = Array.from({ length: 30 }, (_, i) => ({ t: i * 86400000, value: 10 + i * 0.1 }));
     const proj = createProjection(history, '1M');
     expect(proj).toHaveLength(5);
     expect(proj[0].t).toBeGreaterThan(history.at(-1).t);
     expect(proj[0].band[0]).toBeLessThanOrEqual(proj[0].forecast);
-    expect(createProjection(history, '1Y')).toEqual([]);
+    expect(createProjection(history, '1Y')).toHaveLength(20);
     expect(computeStats(history.map((p) => p.value)).change).toBeCloseTo(29, 0);
   });
 });
