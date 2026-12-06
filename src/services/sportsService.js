@@ -398,3 +398,86 @@ export async function fetchAthlete(leagueId, athleteId, { signal } = {}) {
     season,
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* Tahmin modeli verisi: sezon sonuçları ve önceki sezon puan durumları */
+/* ------------------------------------------------------------------ */
+
+const PERSIST_PREFIX = 'ai-news:espn:';
+
+/** Değişmeyen veriyi (geçmiş aylar, biten sezonlar) localStorage'da saklar */
+async function persisted(key, ttl, loader) {
+  try {
+    const raw = localStorage.getItem(PERSIST_PREFIX + key);
+    if (raw) {
+      const { at, data } = JSON.parse(raw);
+      if (Date.now() - at < ttl) return data;
+    }
+  } catch {
+    /* yoksay */
+  }
+  const data = await loader();
+  try {
+    localStorage.setItem(PERSIST_PREFIX + key, JSON.stringify({ at: Date.now(), data }));
+  } catch {
+    /* kota dolu: yalnızca bellekte kalır */
+  }
+  return data;
+}
+
+const compactResult = (e) => ({
+  id: e.id,
+  date: e.date,
+  home: String(e.home.id),
+  away: String(e.away.id),
+  hg: Number(e.home.score),
+  ag: Number(e.away.score),
+});
+
+/** Bu sezon oynanmış lig maçları (model eğitimi için sade kayıtlar) */
+export async function fetchSeasonResults(leagueId, { signal } = {}) {
+  const now = new Date();
+  // Avrupa ligleri Ağustos'ta, Avrupa kupaları Eylül'de başlar
+  const startMonth = leagueById(leagueId).domestic ? 7 : 8;
+  const startYear = now.getMonth() >= startMonth - 1 ? now.getFullYear() : now.getFullYear() - 1;
+  const months = [];
+  for (let d = new Date(startYear, startMonth - 1, 1); d <= now; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.push(new Date(d));
+
+  const lists = await Promise.all(
+    months.map((m) => {
+      const ym = yyyymm(m);
+      const isPast = m.getFullYear() < now.getFullYear() || m.getMonth() < now.getMonth();
+      const load = () =>
+        cachedJSON(`${ESPN}/site/v2/sports/soccer/${leagueId}/scoreboard?dates=${ym}&limit=200`, { signal, ...LONG, ttl: 30 * 60_000 }).then((d) =>
+          (d?.events || [])
+            .map((e) => mapEvent(e, leagueId))
+            .filter((e) => e.state === 'post' && e.home?.id && e.away?.id && e.home.score != null && e.away.score != null)
+            .map(compactResult)
+            .filter((r) => Number.isFinite(r.hg) && Number.isFinite(r.ag))
+        );
+      // Biten aylar 7 gün, içinde bulunulan ay 30 dk saklanır
+      return persisted(`results:${leagueId}:${ym}`, isPast ? 7 * 86400000 : 30 * 60_000, load).catch(() => []);
+    })
+  );
+  const byId = new Map();
+  for (const r of lists.flat()) byId.set(r.id, r);
+  return [...byId.values()].sort((a, b) => a.date - b.date);
+}
+
+/** Önceki iki sezonun sezon sonu puan durumları (model önseli) */
+export async function fetchPreviousStandings(leagueId, { signal } = {}) {
+  if (!leagueById(leagueId).domestic) return [[], []];
+  const season = await seasonFor(leagueId, signal);
+  const load = (year) =>
+    persisted(`standings:${leagueId}:${year}`, 30 * 86400000, async () => {
+      const data = await cachedJSON(`${ESPN}/v2/sports/soccer/${leagueId}/standings?season=${year}`, { signal, ...LONG });
+      return (data?.children?.[0]?.standings?.entries || []).map((e) => ({
+        teamId: String(e.team?.id),
+        played: stat(e, 'gamesPlayed'),
+        gf: stat(e, 'pointsFor'),
+        ga: stat(e, 'pointsAgainst'),
+        points: stat(e, 'points'),
+      }));
+    }).catch(() => []);
+  return Promise.all([load(season - 1), load(season - 2)]);
+}

@@ -10,7 +10,9 @@ import { useNews } from '../context/NewsContext';
 import { usePreferences } from '../context/PreferencesContext';
 import useDocumentTitle from '../hooks/useDocumentTitle';
 import { CHART_ASSETS, cross, fetchHistory } from '../services/marketService';
-import { computeStats, createProjection, describeTechnicals, PROJECTION_STEPS } from '../utils/indicators';
+import { computeStats, describeTechnicals, PROJECTION_STEPS } from '../utils/indicators';
+import { forecastBand } from '../utils/forecast';
+import useAsync from '../hooks/useAsync';
 import { formatNumber, formatPercent, formatTime, parseLocaleNumber } from '../utils/format';
 
 const RANGES = ['1W', '1M', '3M', 'YTD', '1Y'];
@@ -170,7 +172,21 @@ function PriceChart({ asset, range, theme }) {
   }, [asset, range, reloadKey]);
 
   const history = state.data;
-  const projection = useMemo(() => createProjection(history, range), [history, range]);
+  // Projeksiyon modeli uzun geçmişle eğitilir (görüntülenen aralıktan bağımsız; senaryo paneliyle aynı veri)
+  const meta = CHART_ASSETS.find((a) => a.code === asset);
+  const longRange = meta?.kind === 'fx' ? '3Y' : '1Y';
+  const long = useAsync((signal) => fetchHistory(asset, longRange, { signal }), `${asset}:${longRange}`);
+  const projection = useMemo(() => {
+    const steps = PROJECTION_STEPS[range] ?? 0;
+    if (!steps || !history.length || !long.data?.length) return [];
+    const last = history[history.length - 1];
+    const stepMs = meta?.kind === 'fx' ? (7 / 5) * 86400000 : 86400000; // döviz: iş günü
+    return forecastBand(long.data.map((p) => p.value), steps).map((b, i) => ({
+      t: last.t + (i + 1) * stepMs,
+      forecast: b.median,
+      band: [b.low, b.high],
+    }));
+  }, [history, long.data, range, meta?.kind]);
   const chartData = useMemo(() => {
     if (!history.length) return [];
     const last = history[history.length - 1];
@@ -263,9 +279,9 @@ function PriceChart({ asset, range, theme }) {
               />
               <Legend wrapperStyle={{ color: colors.axis, fontSize: 11 }} />
               <Area type="monotone" dataKey="actual" stroke="none" fill="url(#actualFill)" legendType="none" tooltipType="none" isAnimationActive={false} />
-              <Area type="monotone" dataKey="band" stroke="none" fill="url(#confidenceFill)" name="Güven aralığı (%95)" isAnimationActive={false} />
+              <Area type="monotone" dataKey="band" stroke="none" fill="url(#confidenceFill)" name="%80 olasılık aralığı" isAnimationActive={false} />
               <Line type="monotone" dataKey="actual" name="Gerçek veri" stroke={colors.line} strokeWidth={2} dot={false} activeDot={{ r: 5 }} isAnimationActive={false} />
-              <Line type="monotone" dataKey="forecast" name="Trend projeksiyonu" stroke={colors.forecast} strokeWidth={2} strokeDasharray="6 4" dot={false} isAnimationActive={false} />
+              <Line type="monotone" dataKey="forecast" name="Model medyanı" stroke={colors.forecast} strokeWidth={2} strokeDasharray="6 4" dot={false} isAnimationActive={false} />
             </ComposedChart>
           </ResponsiveContainer>
         )}
@@ -293,7 +309,7 @@ function PriceChart({ asset, range, theme }) {
         <span>Kaynak: {assetMeta?.kind === 'coin' ? 'CoinGecko' : 'Frankfurter (Avrupa Merkez Bankası)'}</span>
         {(PROJECTION_STEPS[range] ?? 0) > 0 ? (
           <span className="text-green-700 dark:text-green-400 border border-green-600/30 px-2 py-1 bg-green-600/10">
-            Kesikli çizgi: trend projeksiyonu · gölge: %95 güven aralığı
+            Kesikli çizgi: model medyanı · gölge: %80 olasılık aralığı (FHS Monte Carlo)
           </span>
         ) : (
           <span className="border border-gray-500/30 px-2 py-1">1Y aralığında projeksiyon gösterilmiyor</span>

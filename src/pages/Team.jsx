@@ -6,6 +6,7 @@ import StandingsTable from '../components/sports/StandingsTable';
 import { FormDots, LoadError, OutcomeBar, PlayerAvatar, POSITION_TR, SkeletonRows, StatTile, TeamLink, TeamLogo, playerHref } from '../components/sports/ui';
 import useAsync from '../hooks/useAsync';
 import useDocumentTitle from '../hooks/useDocumentTitle';
+import useLeagueModel from '../hooks/useLeagueModel';
 import { fetchLeagueMonths, fetchRoster, fetchStandings, fetchTeamFixtures, leagueById, totalLeagueGames, zoneLabel } from '../services/sportsService';
 import { projectTeam } from '../utils/seasonSimulator';
 
@@ -150,9 +151,10 @@ export default function Team() {
   const rows = useMemo(() => standings.data?.rows || [], [standings.data]);
   const row = rows.find((r) => String(r.teamId) === String(teamId));
   const total = totalLeagueGames(leagueId, rows.length);
+  const model = useLeagueModel(leagueId, { rows });
   const projection = useMemo(
-    () => (row && fixtures.data ? projectTeam(row, { rows, fixtures: fixtures.data, totalGames: total }) : null),
-    [row, rows, fixtures.data, total]
+    () => (row && fixtures.data ? projectTeam(row, { rows, fixtures: fixtures.data, totalGames: total, ratings: model.ratings }) : null),
+    [row, rows, fixtures.data, total, model.ratings]
   );
 
   const team = roster.data?.team;
@@ -242,8 +244,10 @@ export default function Team() {
             )}
             {projection && (
               <p className="mt-3 text-[10px] text-gray-500">
-                Kalan {projection.matches.length + projection.missing} maçtan beklenen puan: {(projection.expPoints - row.points).toFixed(1)}. Her maç Poisson modeliyle (saha
-                avantajı dahil) hesaplandı.
+                Kalan {projection.matches.length + projection.missing} maçtan beklenen puan: {(projection.expPoints - row.points).toFixed(1)}.{' '}
+                {model.ratings
+                  ? `Olasılıklar, bu sezonki ${model.ratings.matches} maçın skorlarından öğrenilen takım güçleri (son maçlar daha ağırlıklı, saha avantajı veriden) ile Dixon-Coles modeliyle hesaplandı.`
+                  : 'Her maç Poisson modeliyle (saha avantajı dahil) hesaplandı.'}
               </p>
             )}
           </section>

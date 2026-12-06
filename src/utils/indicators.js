@@ -63,7 +63,7 @@ export function maxDrawdown(values) {
   return mdd * 100;
 }
 
-export const PROJECTION_STEPS = { '1W': 3, '1M': 5, '3M': 7, YTD: 7, '1Y': 0 };
+export const PROJECTION_STEPS = { '1W': 3, '1M': 5, '3M': 10, YTD: 15, '1Y': 20 };
 
 /**
  * Trend devam projeksiyonu: son 14 noktanın doğrusal regresyon eğimi,
@@ -132,6 +132,6 @@ export function describeTechnicals(stats, assetLabel, range) {
     else if (sma7 < sma20 && current < sma20) parts.push('Kısa vadeli ortalama uzun vadelinin altında: negatif momentum.');
     else parts.push('Hareketli ortalamalar kararsız bir görünüm sergiliyor.');
   }
-  if (range === '1Y') parts.push('1 yıllık aralıkta projeksiyon gösterilmez; bu ufukta doğrusal tahmin güvenilir değildir.');
+
   return parts.join(' ');
 }

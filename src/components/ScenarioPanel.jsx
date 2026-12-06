@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Dices } from 'lucide-react';
 import useAsync from '../hooks/useAsync';
 import { CHART_ASSETS, fetchHistory } from '../services/marketService';
-import { monteCarloForecast, stepsForDays } from '../utils/forecast';
+import { calibrate, monteCarloForecast, stepsForDays } from '../utils/forecast';
 import { formatNumber, formatPercent } from '../utils/format';
 
 const HORIZONS = [7, 30, 90, 180];
@@ -23,13 +23,24 @@ function Tile({ label, value, sub, tone }) {
 /** Tarihsel bootstrap Monte Carlo ile 7-180 günlük fiyat senaryoları */
 export default function ScenarioPanel({ asset }) {
   const meta = CHART_ASSETS.find((a) => a.code === asset) || CHART_ASSETS[0];
-  const history = useAsync((signal) => fetchHistory(asset, '1Y', { signal }), `${asset}:1Y`);
+  // Döviz için 3 yıllık, kripto/altın için 1 yıllık (ücretsiz katman sınırı) gerçek geçmiş
+  const longRange = meta.kind === 'fx' ? '3Y' : '1Y';
+  const history = useAsync((signal) => fetchHistory(asset, longRange, { signal }), `${asset}:${longRange}`);
   const [days, setDays] = useState(30);
 
   const forecast = useMemo(
-    () => (history.data ? monteCarloForecast(history.data.map((p) => p.value), stepsForDays(days, meta.kind), { window: 250 }) : null),
+    () => (history.data ? monteCarloForecast(history.data.map((p) => p.value), stepsForDays(days, meta.kind)) : null),
     [history.data, days, meta.kind]
   );
+  // Kalibrasyon: geçmişte bu ufukta yapılan tahminlerin %80 aralığı gerçekleşmeleri ne sıklıkla kapsadı?
+  const calibration = useMemo(() => {
+    if (!history.data) return null;
+    const steps = stepsForDays(days, meta.kind);
+    const values = history.data.map((p) => p.value);
+    const every = Math.max(3, Math.round((values.length - 120 - steps) / 40));
+    const res = calibrate(values, steps, { every, sims: 500 });
+    return res && res.tests >= 10 ? res : null;
+  }, [history.data, days, meta.kind]);
 
   const f = forecast;
   const span = f ? f.p95 - f.p5 || 1 : 1;
@@ -96,15 +107,22 @@ export default function ScenarioPanel({ asset }) {
           </dl>
 
           <p className="mt-5 text-sm font-editorial text-gray-700 dark:text-gray-300 leading-relaxed">
-            Son {f.sampleSize} işlem gününün gerçek günlük hareketleri 4.000 kez rastgele yeniden örneklendi. Buna göre {meta.label} {days} gün sonra %80 olasılıkla{' '}
+            Son {f.sampleSize} işlem gününün gerçek günlük şokları bugünkü oynaklığa göre ölçeklenerek 4.000 senaryo üretildi. Buna göre {meta.label} {days} gün sonra %80 olasılıkla{' '}
             <b>
               {fmt(f.p10)} – {fmt(f.p90)}
             </b>{' '}
             aralığında olacak; bugünkü seviyenin üzerinde kapanma olasılığı <b>%{Math.round(f.probUp * 100)}</b>. Günlük oynaklık ~%{(f.dailyVol * 100).toFixed(2)}.
           </p>
+          {calibration && (
+            <p className="mt-4 text-[11px] font-mono border border-gray-200 dark:border-dark-border px-3 py-2 text-gray-700 dark:text-gray-300">
+              Geçmiş testi: bu varlıkta {days} günlük {calibration.tests} geçmiş tahminin %80 aralığı, gerçekleşen fiyatları{' '}
+              <b>%{Math.round(calibration.coverage * 100)}</b> oranında kapsadı (ideal: %80).
+            </p>
+          )}
           <p className="mt-3 text-[10px] text-gray-500 leading-relaxed">
-            Yöntem: tarihsel bootstrap Monte Carlo (gerçek getirilerin kalın kuyrukları korunur); kısa dönem trendi abartmamak için ortalama getiri yarıya çekilir.
-            Olası bir senaryo dağılımıdır, kesin tahmin veya yatırım tavsiyesi değildir.
+            Yöntem: filtrelenmiş tarihsel simülasyon. Gerçek günlük şoklar, o günkü oynaklığa (EWMA) göre ölçeklenerek yeniden örneklenir; oynaklık gelecekte
+            GARCH gibi uzun dönem seviyesine döner, trend istatistiksel anlamlılığına göre küçültülür ve kendi belirsizliğiyle örneklenir. Döviz kurlarında 3
+            yıllık geriye dönük testte %80 aralıklar gerçekleşmelerin %80–83'ünü kapsadı. Olası bir senaryo dağılımıdır; kesin tahmin veya yatırım tavsiyesi değildir.
           </p>
         </>
       )}

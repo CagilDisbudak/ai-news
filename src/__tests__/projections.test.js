@@ -91,3 +91,32 @@ describe('monteCarloForecast', () => {
     expect(stepsForDays(30, 'coin')).toBe(30);
   });
 });
+
+describe('FHS senaryo modeli', async () => {
+  const { calibrate, forecastBand, prepareModel } = await import('../utils/forecast');
+  const { mulberry32, gaussian } = await import('../utils/random');
+  // Oynaklık rejimi değişen sentetik seri (sakin -> çalkantılı)
+  const rand = mulberry32(42);
+  const values = [100];
+  for (let i = 1; i < 400; i++) values.push(values[i - 1] * Math.exp(0.0003 + (i < 300 ? 0.004 : 0.02) * gaussian(rand)));
+
+  it('güncel oynaklığı izler: çalkantılı dönemde aralık genişler', () => {
+    const calm = prepareModel(values.slice(0, 300));
+    const wild = prepareModel(values);
+    expect(wild.sigma).toBeGreaterThan(calm.sigma * 2);
+  });
+
+  it('bant adım adım genişler ve medyan son fiyatın yakınında başlar', () => {
+    const band = forecastBand(values, 10);
+    expect(band).toHaveLength(10);
+    expect(band[9].high - band[9].low).toBeGreaterThan(band[0].high - band[0].low);
+    expect(Math.abs(band[0].median / values.at(-1) - 1)).toBeLessThan(0.02);
+  });
+
+  it('kalibrasyon: %80 aralık gerçekleşmelerin makul bir kısmını kapsar', () => {
+    const c = calibrate(values, 5, { every: 4, sims: 400 });
+    expect(c.tests).toBeGreaterThan(20);
+    expect(c.coverage).toBeGreaterThan(0.6);
+    expect(c.coverage).toBeLessThan(0.97);
+  });
+});
