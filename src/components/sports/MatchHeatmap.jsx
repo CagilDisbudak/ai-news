@@ -1,10 +1,8 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { Crosshair, Flame, Users, X } from 'lucide-react';
 import { usePreferences } from '../../context/PreferencesContext';
-import useAsync from '../../hooks/useAsync';
-import { isProxied } from '../../services/http';
-import { fetchMatchPlays } from '../../services/sportsService';
 import {
+  PITCH_COLORS,
   PITCH_LENGTH,
   PITCH_WIDTH,
   countNear,
@@ -16,6 +14,7 @@ import {
   trPercent,
   zoneSummary,
 } from '../../utils/heatmap';
+import { PitchLines } from './Pitch';
 import { LoadError, SkeletonRows, TeamLogo } from './ui';
 
 const LAYERS = [
@@ -30,28 +29,7 @@ const PERIODS = [
   { id: 'last15', label: 'Son 15 dk', short: "Son 15'" },
 ];
 
-const COLORS = {
-  light: {
-    pitch: '#f5f5f3',
-    line: '#c4c4bf',
-    ink: '#191919',
-    muted: '#666666',
-    surface: '#ffffff',
-    sub: '#8c8c8c',
-    accent: '#dc2626',
-    onTarget: '#4b5563',
-  },
-  dark: {
-    pitch: '#191919',
-    line: '#424242',
-    ink: '#efefef',
-    muted: '#9c9c9c',
-    surface: '#1e1e1e',
-    sub: '#8a8a8a',
-    accent: '#f87171',
-    onTarget: '#d1d5db',
-  },
-};
+const COLORS = PITCH_COLORS;
 
 const inPeriod = (p, period, tMax) => (period === '1' ? p.period === 1 : period === '2' ? p.period >= 2 : period === 'last15' ? p.t >= tMax - 900 : true);
 
@@ -80,31 +58,6 @@ function useHeatImage(points, sigma, dark) {
       return null; // canvas desteklenmiyor (ör. test ortamı)
     }
   }, [points, sigma, dark]);
-}
-
-function PitchLines({ stroke }) {
-  const arcDy = Math.sqrt(9.15 ** 2 - 5.5 ** 2);
-  const mid = PITCH_WIDTH / 2;
-  return (
-    <g fill="none" stroke={stroke} strokeWidth={0.35} pointerEvents="none">
-      <rect x={0} y={0} width={PITCH_LENGTH} height={PITCH_WIDTH} />
-      <line x1={PITCH_LENGTH / 2} y1={0} x2={PITCH_LENGTH / 2} y2={PITCH_WIDTH} />
-      <circle cx={PITCH_LENGTH / 2} cy={mid} r={9.15} />
-      <circle cx={PITCH_LENGTH / 2} cy={mid} r={0.45} fill={stroke} />
-      {/* Sol ceza sahası */}
-      <rect x={0} y={mid - 20.16} width={16.5} height={40.32} />
-      <rect x={0} y={mid - 9.16} width={5.5} height={18.32} />
-      <circle cx={11} cy={mid} r={0.45} fill={stroke} />
-      <path d={`M16.5 ${mid - arcDy} A9.15 9.15 0 0 1 16.5 ${mid + arcDy}`} />
-      <rect x={-1.6} y={mid - 3.66} width={1.6} height={7.32} />
-      {/* Sağ ceza sahası */}
-      <rect x={PITCH_LENGTH - 16.5} y={mid - 20.16} width={16.5} height={40.32} />
-      <rect x={PITCH_LENGTH - 5.5} y={mid - 9.16} width={5.5} height={18.32} />
-      <circle cx={PITCH_LENGTH - 11} cy={mid} r={0.45} fill={stroke} />
-      <path d={`M${PITCH_LENGTH - 16.5} ${mid - arcDy} A9.15 9.15 0 0 0 ${PITCH_LENGTH - 16.5} ${mid + arcDy}`} />
-      <rect x={PITCH_LENGTH} y={mid - 3.66} width={1.6} height={7.32} />
-    </g>
-  );
 }
 
 function Segmented({ options, value, onChange, label }) {
@@ -262,25 +215,14 @@ function XgCompare({ match, plays, period, tMax }) {
   );
 }
 
-export default function MatchHeatmap({ match }) {
+/** @param {{match: object, plays: {data: object, status: string, reload: Function}}} props plays: useMatchPlays sonucu */
+export default function MatchHeatmap({ match, plays }) {
   const live = match.state === 'in';
   const { theme } = usePreferences();
   const dark = theme === 'dark';
   const colors = COLORS[dark ? 'dark' : 'light'];
   const markerId = `hm-arrow-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
-
-  const plays = useAsync((signal) => fetchMatchPlays(match.leagueId, match.id, { signal, live }), `${match.leagueId}:${match.id}`);
-  // Canlı yenilemede geçici bir hata haritayı silmesin: son başarılı veri tutulur
-  const lastGood = useRef(null);
-  if (plays.data) lastGood.current = plays.data;
-  const data = plays.data || lastGood.current;
-
-  const { reload } = plays;
-  useEffect(() => {
-    if (!live) return undefined;
-    const id = setInterval(reload, isProxied('sports.core.api.espn.com') ? 90_000 : 45_000);
-    return () => clearInterval(id);
-  }, [live, reload]);
+  const data = plays.data;
 
   const [side, setSide] = useState('home');
   const [layer, setLayer] = useState('heat');

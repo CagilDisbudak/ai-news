@@ -42,10 +42,12 @@ describe('sohbet: para birimi eşleşmesi kelimeleri yutmaz', () => {
 
 describe('sohbet: önek eşleşmesi niyetleri ele geçirmez', () => {
   it('"TSK" teşekkür, "zirvesi" puan durumu, "özellikle" yardım sayılmaz', async () => {
+    expect((await getReply('TSK operasyonu', { market, services: services() })).text).not.toContain('Rica ederim');
+    // "zirvesi" puan durumu sorusu değildir (takım dizini bile yüklenmemeli)
     const s = services();
-    expect((await getReply('TSK operasyonu', { market, services: s })).text).not.toContain('Rica ederim');
-    await getReply('NATO zirvesi hakkında', { market, services: s, news: [] });
+    const nato = await getReply('NATO zirvesi hakkında', { market, services: s, news: [] });
     expect(s.standings).not.toHaveBeenCalled();
+    expect(nato.text).not.toContain('puan durumu');
     expect((await getReply('Özellikle dolar ne kadar', { market, services: s })).text).toContain('USD/TRY');
     expect((await getReply('Deprem yardım kampanyası başladı', { market, services: s, news: [] })).text).not.toContain('Neler yapabilirim');
   });

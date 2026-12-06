@@ -7,60 +7,119 @@
     -webkit-tap-highlight-color: transparent;
   }
   body {
-    @apply antialiased;
+    @apply antialiased bg-paper text-ink font-sans;
+  }
+  .dark body {
+    @apply bg-dark-bg text-gray-100;
   }
   ::selection {
-    @apply bg-black text-white;
-  }
-  .dark ::selection {
-    @apply bg-white text-black;
+    @apply bg-hl text-ink;
   }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-black dark:outline-white;
+    @apply outline-2 outline-offset-2 outline-black dark:outline-hl;
     outline-style: solid;
   }
 }
 
 @layer components {
-  /* Kategori bağlantıları (editoryal) */
-  .filter-btn {
-    @apply whitespace-nowrap px-3 py-2 text-xs font-semibold uppercase tracking-wider transition-colors text-gray-500 dark:text-gray-400 border-b-2 border-transparent;
+  /* Sayfa kabı: 1280 px, kenar boşlukları ekranla büyür */
+  .wrap {
+    @apply w-full max-w-[1280px] mx-auto px-5 sm:px-8 lg:px-12;
   }
-  .filter-btn:hover,
+
+  /* Dar Archivo: etiketler, künyeler ve büyük rakamlar */
+  .kicker {
+    @apply font-sans font-bold uppercase leading-none;
+    font-stretch: 78%;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+  }
+
+  /* Fosforlu kalem: metnin alt yarısını vurgu rengiyle işaretler */
+  .mark {
+    background-image: linear-gradient(transparent 56%, theme('colors.hl.DEFAULT') 56%);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    padding: 0 0.06em;
+  }
+  .dark .mark {
+    background-image: linear-gradient(transparent 56%, rgba(108, 198, 255, 0.42) 56%);
+  }
+  /* Gövde metninde daha geniş, yarı saydam bir fosforlu şerit */
+  .prose .mark {
+    background-image: linear-gradient(transparent 36%, rgba(108, 198, 255, 0.6) 36%, rgba(108, 198, 255, 0.6) 94%, transparent 94%);
+  }
+  .dark .prose .mark {
+    background-image: linear-gradient(transparent 36%, rgba(108, 198, 255, 0.32) 36%, rgba(108, 198, 255, 0.32) 94%, transparent 94%);
+  }
+
+  /* Vurgu zeminli küçük etiket (AI, çeviri vb.) */
+  .hl-chip {
+    @apply kicker inline-flex items-center gap-1.5 bg-hl text-ink px-2 py-1;
+    font-size: 11px;
+  }
+
+  /* Kategori bağlantıları */
+  .filter-btn {
+    @apply whitespace-nowrap px-3 py-2 font-sans font-bold uppercase text-sm text-gray-700 dark:text-gray-400 transition-colors;
+    font-stretch: 85%;
+    letter-spacing: 0.02em;
+  }
+  .filter-btn:hover {
+    @apply text-black dark:text-white;
+  }
   .filter-btn.active {
-    @apply text-black border-black dark:text-white dark:border-white;
+    @apply text-black dark:text-white;
+  }
+  .filter-btn.active > span {
+    @apply mark;
   }
 
   .chip {
-    @apply inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 text-xs font-semibold border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 transition-colors hover:border-black hover:text-black dark:hover:border-white dark:hover:text-white;
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap px-3 min-h-[36px] font-sans font-bold uppercase text-[13px] border-[1.5px] border-black dark:border-gray-300 text-black dark:text-gray-200 transition-colors hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black;
+    font-stretch: 85%;
   }
   .chip.active {
-    @apply bg-black text-white border-black dark:bg-white dark:text-black dark:border-white;
+    @apply bg-hl text-ink border-black dark:border-hl dark:text-ink;
   }
 
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-black text-white dark:bg-white dark:text-black font-bold uppercase tracking-widest text-xs hover:opacity-80 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 px-5 min-h-[44px] bg-black text-white dark:bg-white dark:text-black font-sans font-bold text-sm hover:opacity-85 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+  .btn-accent {
+    @apply inline-flex items-center justify-center gap-2 px-5 min-h-[44px] bg-hl text-ink border-2 border-black font-sans font-extrabold text-sm hover:shadow-hard transition-shadow disabled:opacity-40 disabled:cursor-not-allowed;
   }
   .btn-outline {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2 border-2 border-black dark:border-white text-black dark:text-white font-bold uppercase tracking-widest text-xs hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition-colors disabled:opacity-40 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 px-4 min-h-[40px] border-[1.5px] border-black dark:border-gray-200 text-black dark:text-white font-sans font-bold text-sm hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition-colors disabled:opacity-40 disabled:cursor-not-allowed;
   }
   .icon-btn {
     @apply inline-flex items-center justify-center p-2 text-black dark:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors disabled:opacity-40;
   }
 
+  /* Bölüm: hafif tonlu zemin + kalın üst çizgi */
   .panel {
-    @apply bg-white dark:bg-dark-card border border-gray-200 dark:border-dark-border;
+    @apply bg-gray-50 dark:bg-dark-card border-t-2 border-black dark:border-gray-200;
   }
   .panel-title {
-    @apply text-sm font-serif font-bold uppercase tracking-widest text-black dark:text-white;
+    @apply kicker text-[15px] text-black dark:text-white;
   }
 
   .input {
-    @apply w-full bg-white dark:bg-dark-bg border border-gray-300 dark:border-gray-700 text-black dark:text-white px-3 py-2.5 focus:outline-none focus:border-black dark:focus:border-white transition-colors;
+    @apply w-full bg-transparent border-[1.5px] border-black dark:border-gray-600 text-black dark:text-white px-3 min-h-[44px] font-sans focus:outline-none focus:shadow-[4px_4px_0_0] focus:shadow-hl transition-shadow;
   }
 
   .ai-badge {
-    @apply bg-black text-white px-2 py-1 text-xs font-bold uppercase tracking-widest border border-black dark:bg-white dark:text-black dark:border-white;
+    @apply hl-chip;
+  }
+
+  /* Fotoğraf yer tutucusu: baskı rasteri */
+  .halftone {
+    @apply bg-gray-200 dark:bg-gray-800;
+    background-image: radial-gradient(rgba(15, 15, 14, 0.2) 1.2px, transparent 1.7px);
+    background-size: 7px 7px;
+  }
+  .dark .halftone {
+    background-image: radial-gradient(rgba(244, 244, 240, 0.12) 1.2px, transparent 1.7px);
   }
 
   .skeleton {
@@ -74,19 +133,22 @@
     background-image: linear-gradient(90deg, transparent 0, rgba(255, 255, 255, 0.06) 50%, transparent 100%);
   }
 
-  /* Haber metninde editoryal büyük ilk harf */
+  /* Haber metninde büyük ilk harf */
   .drop-cap > p:first-of-type::first-letter {
     float: left;
     font-size: 4.2em;
     line-height: 0.8;
     padding: 0.08em 0.1em 0 0;
-    font-family: 'Playfair Display', Georgia, serif;
-    font-weight: 700;
+    font-family: 'Newsreader', Georgia, serif;
+    font-weight: 800;
     @apply text-black dark:text-white;
   }
 }
 
 @layer utilities {
+  .cond {
+    font-stretch: 72%;
+  }
   .no-scrollbar {
     scrollbar-width: none;
   }
@@ -96,8 +158,15 @@
   .text-balance {
     text-wrap: balance;
   }
+  .text-pretty {
+    text-wrap: pretty;
+  }
   .tabular {
     font-variant-numeric: tabular-nums;
+  }
+  /* Mobil alt sekme çubuğu için boşluk */
+  .pb-tabbar {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom));
   }
 }
 

@@ -9,6 +9,32 @@
 export const PITCH_LENGTH = 105;
 export const PITCH_WIDTH = 68;
 
+/** Saha çizimlerinde ortak renkler (açık / koyu tema) */
+export const PITCH_COLORS = {
+  light: {
+    pitch: '#f5f5f3',
+    line: '#c4c4bf',
+    ink: '#191919',
+    muted: '#666666',
+    surface: '#ffffff',
+    sub: '#8c8c8c',
+    accent: '#dc2626',
+    onTarget: '#4b5563',
+    grid: '#e5e5e5',
+  },
+  dark: {
+    pitch: '#191919',
+    line: '#424242',
+    ink: '#efefef',
+    muted: '#9c9c9c',
+    surface: '#1e1e1e',
+    sub: '#8a8a8a',
+    accent: '#f87171',
+    onTarget: '#d1d5db',
+    grid: '#333333',
+  },
+};
+
 /** 0-100 olay koordinatı → saha metresi (SVG: x sağa, y aşağı) */
 export const toPitch = (x, y) => [(x / 100) * PITCH_LENGTH, ((100 - y) / 100) * PITCH_WIDTH];
 

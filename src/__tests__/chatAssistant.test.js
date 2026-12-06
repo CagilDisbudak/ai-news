@@ -47,7 +47,8 @@ describe('getReply', () => {
   it('hava durumunu şehir adıyla sorgular', async () => {
     const geocode = vi.fn(async () => ({ lat: 39.9, lon: 32.8, city: 'Ankara' }));
     const weather = vi.fn(async (loc) => ({ city: loc.city, desc: 'Açık', temp: 5, feelsLike: 2, max: 8, min: -1, wind: 10, humidity: 60 }));
-    const r = await getReply("Ankara'da hava nasıl?", { news, services: { geocode, weather } });
+    const forecast = vi.fn(async () => null);
+    const r = await getReply("Ankara'da hava nasıl?", { news, services: { geocode, weather, forecast } });
     expect(geocode).toHaveBeenCalledWith('Ankara');
     expect(r.text).toContain('**Ankara**');
   });
@@ -69,7 +70,7 @@ describe('getReply', () => {
   });
 
   it('anlamadığında yardımcı öneriler sunar', async () => {
-    const r = await getReply('qwzx', { news });
+    const r = await getReply('qwzx', { news, services: { wiki: async () => null } });
     expect(r.suggestions.length).toBeGreaterThan(0);
   });
 });

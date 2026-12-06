@@ -348,6 +348,29 @@ export async function fetchRoster(leagueId, teamId, { signal } = {}) {
   };
 }
 
+/**
+ * Takımın tüm turnuvalardaki maçları (lig, Avrupa kupaları, hazırlık): ESPN'in
+ * "all" fikstürü. Oynananlar yeniden eskiye, kalanlar yakından uzağa.
+ */
+export async function fetchTeamSchedule(teamId, { signal } = {}) {
+  const base = `${ESPN}/site/v2/sports/soccer/all/teams/${teamId}/schedule`;
+  const [past, next] = await Promise.all([
+    cachedJSON(base, { signal, ...LONG, ttl: 2 * 60_000 }).catch(() => null),
+    cachedJSON(`${base}?fixture=true`, { signal, ...LONG, ttl: 2 * 60_000 }).catch(() => null),
+  ]);
+  if (!past && !next) throw new Error('Fikstür alınamadı');
+  const seen = new Set();
+  const events = [...(past?.events || []), ...(next?.events || [])]
+    .filter((e) => (seen.has(e.id) ? false : seen.add(e.id)))
+    .map((e) => ({ ...mapEvent(e, e.league?.slug || ''), competition: e.league?.name || e.league?.abbreviation || '' }))
+    .filter((e) => e.home && e.away);
+  return {
+    played: events.filter((e) => e.state === 'post').sort((a, b) => b.date - a.date),
+    live: events.filter((e) => e.state === 'in'),
+    upcoming: events.filter((e) => e.state === 'pre').sort((a, b) => a.date - b.date),
+  };
+}
+
 /** Takımın kalan lig maçları */
 export async function fetchTeamFixtures(leagueId, teamId, { signal } = {}) {
   const data = await cachedJSON(`${ESPN}/site/v2/sports/soccer/${leagueId}/teams/${teamId}/schedule?fixture=true`, { signal, ...LONG });
@@ -526,21 +549,27 @@ const EVENT_KIND = {
   substitution: 'sub',
 };
 
+// [anahtar, etiket, birim, grup, nötr (büyük değer "daha iyi" demek değil)]
 const TEAM_STAT_KEYS = [
-  ['possessionPct', 'Topla oynama', '%'],
-  ['totalShots', 'Şut'],
-  ['shotsOnTarget', 'İsabetli şut'],
-  ['blockedShots', 'Engellenen şut'],
-  ['wonCorners', 'Korner'],
-  ['offsides', 'Ofsayt'],
-  ['foulsCommitted', 'Faul'],
-  ['yellowCards', 'Sarı kart'],
-  ['redCards', 'Kırmızı kart'],
-  ['saves', 'Kurtarış'],
-  ['totalPasses', 'Pas'],
-  ['passPct', 'Pas isabeti', 'ratio'],
-  ['totalTackles', 'Top kapma'],
-  ['interceptions', 'Pas arası'],
+  ['totalShots', 'Toplam şut', null, 'Hücum'],
+  ['shotsOnTarget', 'İsabetli şut', null, 'Hücum'],
+  ['blockedShots', 'Engellenen şut', null, 'Hücum'],
+  ['wonCorners', 'Korner', null, 'Hücum'],
+  ['offsides', 'Ofsayt', null, 'Hücum', true],
+  ['totalPasses', 'Pas', null, 'Pas'],
+  ['accuratePasses', 'İsabetli pas', null, 'Pas'],
+  ['passAccuracy', 'Pas isabeti', 'ratio', 'Pas'],
+  ['totalCrosses', 'Orta', null, 'Pas'],
+  ['accurateCrosses', 'İsabetli orta', null, 'Pas'],
+  ['totalLongBalls', 'Uzun top', null, 'Pas'],
+  ['totalTackles', 'Top kapma', null, 'Savunma'],
+  ['effectiveTackles', 'Başarılı top kapma', null, 'Savunma'],
+  ['interceptions', 'Pas arası', null, 'Savunma'],
+  ['totalClearance', 'Uzaklaştırma', null, 'Savunma'],
+  ['saves', 'Kurtarış', null, 'Savunma'],
+  ['foulsCommitted', 'Faul', null, 'Disiplin', true],
+  ['yellowCards', 'Sarı kart', null, 'Disiplin', true],
+  ['redCards', 'Kırmızı kart', null, 'Disiplin', true],
 ];
 
 function mapLineup(roster) {
@@ -556,6 +585,7 @@ function mapLineup(roster) {
       subbedOut: Boolean(p.subbedOut),
       formationPlace: Number(p.formationPlace) || 99,
       goals: st.totalGoals || 0,
+      ownGoals: st.ownGoals || 0,
       assists: st.goalAssists || 0,
       shots: st.totalShots || 0,
       yellow: st.yellowCards || 0,
@@ -566,10 +596,19 @@ function mapLineup(roster) {
   return {
     teamId: String(roster?.team?.id || ''),
     formation: roster?.formation || '',
+    kit: normalizeColor(roster?.uniform?.color),
+    kitAlt: normalizeColor(roster?.uniform?.alternateColor),
     starters: players.filter((p) => p.starter).sort((a, b) => a.formationPlace - b.formationPlace),
     bench: players.filter((p) => !p.starter).sort((a, b) => Number(b.subbedIn) - Number(a.subbedIn)),
   };
 }
+
+// Anlatımdaki "(Besiktas)" gibi ASCII takım adlarını Türkçeleştirir
+const TEAM_TR_RE = new RegExp(`\\((${Object.keys(TEAM_TR)
+  .sort((a, b) => b.length - a.length)
+  .map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  .join('|')})\\)`, 'g');
+export const localizeTeams = (text) => text.replace(TEAM_TR_RE, (_, name) => `(${TEAM_TR[name]})`);
 
 export async function fetchMatchSummary(leagueId, eventId, { signal } = {}) {
   const data = await cachedJSON(`${ESPN}/site/v2/sports/soccer/${leagueId}/summary?event=${eventId}`, { signal, ...LONG, ttl: 20_000 });
@@ -578,7 +617,11 @@ export async function fetchMatchSummary(leagueId, eventId, { signal } = {}) {
   const side = (homeAway) => comp.competitors?.find((c) => c.homeAway === homeAway);
   const teamStats = (id) => {
     const t = data?.boxscore?.teams?.find((x) => String(x.team?.id) === String(id));
-    return Object.fromEntries((t?.statistics || []).map((s) => [s.name, Number(s.displayValue)]));
+    const st = Object.fromEntries((t?.statistics || []).map((s) => [s.name, Number(s.displayValue)]));
+    // ESPN "passPct" tek ondalıkla gelir (0.8); isabeti sayılardan hesapla
+    if (st.totalPasses > 0 && Number.isFinite(st.accuratePasses)) st.passAccuracy = st.accuratePasses / st.totalPasses;
+    else if (Number.isFinite(st.passPct)) st.passAccuracy = st.passPct;
+    return st;
   };
   const lineups = (data?.rosters || []).map(mapLineup);
   const nameToSub = new Map();
@@ -588,11 +631,15 @@ export async function fetchMatchSummary(leagueId, eventId, { signal } = {}) {
     if (!c) return null;
     const id = String(c.team?.id || '');
     const last5 = data?.lastFiveGames?.find((g) => String(g.team?.id) === id)?.events || [];
+    const halves = (c.linescores || []).map((l) => Number(l.displayValue ?? l.value));
     return {
       id,
       name: teamName(c.team),
       logo: c.team?.logos?.[0]?.href || c.team?.logo || '',
+      color: normalizeColor(c.team?.color),
+      altColor: normalizeColor(c.team?.alternateColor),
       score: c.score ?? null,
+      halfTime: Number.isFinite(halves[0]) ? halves[0] : null,
       winner: Boolean(c.winner),
       stats: teamStats(id),
       form: last5.map((e) => e.gameResult).join(''),
@@ -667,7 +714,19 @@ export async function fetchMatchSummary(leagueId, eventId, { signal } = {}) {
     lineups,
     h2h,
     h2hSummary: series?.summary || '',
-    commentary: (data?.commentary || []).map((c) => ({ minute: c.time?.displayValue || '', text: c.text || '' })).filter((c) => c.text),
+    commentary: (data?.commentary || [])
+      .map((c) => ({ minute: c.time?.displayValue || '', text: localizeTeams(c.text || ''), type: c.play?.type?.type || '', team: c.play?.team?.displayName || '' }))
+      .filter((c) => c.text),
+    videos: (data?.videos || [])
+      .map((v) => {
+        const hls = v.links?.source?.HLS?.href;
+        const mp4 = v.links?.source?.href || v.links?.mobile?.source?.href;
+        return { id: String(v.id), title: v.headline || '', poster: v.thumbnail || '', duration: Number(v.duration) || 0, src: hls || mp4, hls: Boolean(hls), mp4 };
+      })
+      .filter((v) => v.src),
+    report: data?.article?.headline
+      ? { headline: data.article.headline, description: data.article.description || '', url: data.article.links?.web?.href || '', published: Date.parse(data.article.published) || null }
+      : null,
   };
 }
 
@@ -722,7 +781,9 @@ export function mapPlays(items = []) {
     const isGoal = isShot && (Boolean(p.scoringPlay) || /^goal($|---)|^penalty---scored/.test(slug));
     const hasEnd = p.fieldPosition2X != null && p.fieldPosition2Y != null;
     let kind = 'touch';
-    if (isShot) kind = 'shot';
+    // Kendi kalesine gol hangi takıma yazıldığı belirsiz bir "dokunuş": haritaya katma
+    if (p.ownGoal) kind = 'other';
+    else if (isShot) kind = 'shot';
     else if (DEF_SLUGS.has(slug)) kind = 'def';
     else if (PASS_SLUGS.has(slug) && hasEnd) kind = 'pass';
     else if (NON_TOUCH_SLUGS.has(slug)) kind = 'other';
@@ -745,6 +806,7 @@ export function mapPlays(items = []) {
       xg: p.expectedGoals ?? null,
       xgot: p.expectedGoalsOnTarget ?? null,
       goal: isGoal,
+      ownGoal: Boolean(p.ownGoal),
       onTarget: isGoal || slug === 'shot-on-target',
       blocked: slug === 'shot-blocked',
       penalty: Boolean(p.penaltyKick),
