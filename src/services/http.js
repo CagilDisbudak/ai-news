@@ -48,10 +48,45 @@ async function timedFetch(url, { timeout, signal, headers }) {
   }
 }
 
+/*
+ * Vekil istek kuyruğu: ücretsiz katman dakikada ~20 istek kabul ediyor. Aynı anda
+ * en fazla 3 istek gönderilir, istekler arasında kısa aralık bırakılır; 429
+ * (hız sınırı) gelirse Retry-After kadar (yoksa artan sürelerle) beklenip tekrar denenir.
+ */
+const PROXY_CONCURRENCY = 3;
+const PROXY_SPACING_MS = 350;
+let proxyActive = 0;
+let proxyLastStart = 0;
+const proxyWaiters = [];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function acquireProxySlot() {
+  while (proxyActive >= PROXY_CONCURRENCY) await new Promise((r) => proxyWaiters.push(r));
+  proxyActive++;
+  const wait = proxyLastStart + PROXY_SPACING_MS - Date.now();
+  proxyLastStart = Math.max(Date.now(), proxyLastStart + PROXY_SPACING_MS);
+  if (wait > 0) await sleep(wait);
+}
+function releaseProxySlot() {
+  proxyActive--;
+  proxyWaiters.shift()?.();
+}
+
 /** Kaynağı okuyucu vekil üzerinden ham metin olarak çeker */
-export async function fetchViaProxy(url, { timeout = 25000, signal } = {}) {
-  const res = await timedFetch(READER_PROXY + url, { timeout, signal, headers: { 'X-Return-Format': 'text' } });
-  return res.text();
+export async function fetchViaProxy(url, { timeout = 25000, signal, retries = 3 } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    await acquireProxySlot();
+    try {
+      const res = await timedFetch(READER_PROXY + url, { timeout, signal, headers: { 'X-Return-Format': 'text' } });
+      return await res.text();
+    } catch (err) {
+      if (err?.status !== 429 || attempt >= retries || signal?.aborted) throw err;
+      // Hız sınırı: bekle ve tekrar dene (2,5 sn, 5 sn, 10 sn)
+      await sleep(2500 * 2 ** attempt);
+    } finally {
+      releaseProxySlot();
+    }
+  }
 }
 
 // Ağ/CORS hatası (TypeError), engelleme veya hız sınırı: vekil denemeye değer

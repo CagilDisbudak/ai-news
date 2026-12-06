@@ -154,7 +154,9 @@ const Sports = () => {
   const standings = useAsync((signal) => fetchStandings(leagueId, { signal }), leagueId);
   const rows = useMemo(() => standings.data?.rows || [], [standings.data]);
   const teams = useMemo(() => rows.map((r) => ({ id: r.teamId, name: r.name })).sort((a, b) => a.name.localeCompare(b.name, 'tr')), [rows]);
-  const model = useLeagueModel(leagueId, { rows });
+  // Model ek istek gerektirir: Maçlar sekmesinde yalnızca tahmin istenince yüklenir
+  const [modelWanted, setModelWanted] = useState(false);
+  const model = useLeagueModel(leagueId, { rows, enabled: tab !== 'maclar' || modelWanted });
   const sportsNews = useMemo(() => items.filter((i) => i.category === 'spor').slice(0, 5), [items]);
 
   const setParam = (key, value, defaultValue) => {
@@ -172,6 +174,7 @@ const Sports = () => {
   const selectLeague = (id) => {
     setParam('lig', id, LEAGUES[0].id);
     setPreset(null);
+    setModelWanted(false);
   };
 
   const handlePredict = (match) => {
@@ -259,7 +262,7 @@ const Sports = () => {
             <h2 id="predictor-title" className="panel-title mb-5 flex items-center gap-2">
               <Zap size={16} /> AI Maç Tahmini
             </h2>
-            <Predictor teams={teams} rows={rows} preset={preset} leagueName={league.name} model={model} />
+            <Predictor teams={teams} rows={rows} preset={preset} leagueName={league.name} model={model} onRequestModel={() => setModelWanted(true)} />
           </section>
 
           {tab !== 'puan' && (

@@ -6,6 +6,7 @@ import { RefreshCw } from 'lucide-react';
 export const POSITION_TR = { G: 'Kaleci', D: 'Defans', M: 'Orta Saha', F: 'Forvet' };
 export const teamHref = (leagueId, teamId) => `/spor/takim/${leagueId}/${teamId}`;
 export const playerHref = (leagueId, athleteId) => `/spor/oyuncu/${leagueId}/${athleteId}`;
+export const matchHref = (leagueId, eventId) => `/spor/mac/${leagueId}/${eventId}`;
 export const pct = (p, digits = 0) => {
   if (p == null) return '—';
   if (digits === 0 && p > 0 && p < 0.005) return '<%1';
@@ -83,7 +84,7 @@ export function FormDots({ form }) {
 export function TeamLink({ leagueId, team, size = 18, className = '' }) {
   if (!team?.id) return <span className={className}>{team?.name || '—'}</span>;
   return (
-    <Link to={teamHref(leagueId, team.id)} className={`inline-flex items-center gap-2 min-w-0 hover:underline underline-offset-2 ${className}`}>
+    <Link to={teamHref(leagueId, team.id)} className={`relative z-10 inline-flex items-center gap-2 min-w-0 hover:underline underline-offset-2 ${className}`}>
       <TeamLogo src={team.logo} name={team.name} size={size} />
       <span className="truncate">{team.name}</span>
     </Link>

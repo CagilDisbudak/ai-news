@@ -44,7 +44,73 @@ canlı piyasa verileri ve Monte Carlo senaryoları · spor istatistikleri ve sez
 | 🌍 **Otomatik çeviri** | Almanca ve İngilizce haberler akışta ve haber sayfasında Türkçe görünür; orijinaline tek tıkla dönülür |
 | 📖 **Okuma modu** | Yalnızca özet paylaşan kaynaklarda haberin tamamı görselleri ve videolarıyla birlikte burada açılır |
 | ⚽ **Spor analitiği** | 9 lig: canlı skorlar, puan durumu, gol/asist krallığı, kaleciler, takım ve oyuncu sayfaları |
-| 🔮 **Tahmin motorları**
+| 🔮 **Tahmin motorları** | Geriye dönük test edilmiş Dixon-Coles maç modeli, 4.000 sezon simülasyonu, oyuncu projeksiyonları, FHS finans senaryoları |
+| 🤖 **AI asistan** | "100 dolar kaç TL?", "Şampiyon kim olur?", "Ankara hava durumu" gibi sorulara canlı veriyle yanıt |
+| ⚡ **Sunucusuz** | API anahtarı veya backend gerekmez; GitHub Pages üzerinde statik olarak çalışır |
+
+---
+
+## 🗞️ Haber Deneyimi
+
+- **Manşet düzeni:** son dakika şeridi, gündemdeki konular ve sonsuz kaydırma
+- **Akıllı arama:** Türkçe karakter ve büyük/küçük harf duyarsız; çevrilmiş metinlerde de arar (`/` kısayolu)
+- **Paylaşılabilir filtreler:** kategori, kaynak, dil ve arama URL'de tutulur (`#/?kategori=dünya&dil=yabanci`)
+- **AI özeti:** uzun haberlerde 3 maddelik çıkarımsal özet (Türkçe kök bulma ile TextRank benzeri)
+- **Duygu analizi ve Sakin Mod:** her habere Pozitif/Nötr/Negatif etiketi; olumsuz haberleri gizleyebilirsiniz
+- **Clickbait Kalkanı:** "SON DAKİKA:", "İşte detaylar", "Görenler şaşkına döndü" gibi kalıpları sadeleştirir
+- **Sesli dinleme:** Web Speech API ile Türkçe, Almanca veya İngilizce okuma
+- **Kişisel:** haber kaydetme, okundu işareti, yazı boyutu ayarı, karanlık tema
+- **Dayanıklılık:** önbellek sayesinde anında açılış, çevrimdışı uyarısı, otomatik yenileme ("5 yeni haber" bildirimi)
+
+<div align="center">
+<img src="docs/media/mobile.png" alt="Mobil görünüm: ana sayfa, sezon tahmini ve finans merkezi" width="760" />
+</div>
+
+---
+
+## 🌍 Çok Dilli Haberler ve Otomatik Çeviri
+
+Almanca (Tagesschau, Der Spiegel, Deutsche Welle, heise online, kicker) ve İngilizce (NASA) kaynaklar akışta doğrudan Türkçe görünür.
+
+- **Toplu çeviri:** onlarca başlık ve özet tek istekte çevrilir; kaynak dil otomatik tespit edilir
+- **Yapıyı koruyan makale çevirisi:** paragraflar, ara başlıklar, listeler ve görsel altyazıları ayrı ayrı çevrilir; görseller ve videolar yerinde kalır
+- **Türkçe analiz:** duygu analizi ve etiketler, çeviriden sonra Türkçe metin üzerinden yeniden hesaplanır
+- **Kalıcı önbellek:** aynı metin bir daha çevrilmez
+- **Kontrol sizde:** "Otomatik Çeviri" ve "Yabancı Basın" filtreleri; haber sayfasında "Orijinal" düğmesi
+
+<div align="center">
+<img src="docs/media/translate.gif" alt="Almanca haberlerin otomatik Türkçe çevirisi, çevirinin açılıp kapatılması ve çevrilmiş haber sayfası" width="800" />
+</div>
+
+---
+
+## 📖 Okuma Modu ve Videolar
+
+- **Okuma modu:** "Tamamını oku" düğmesi haberin kaynağındaki tam metni getirir. Asıl makale; menüler, reklamlar ve diğer gürültüden **Mozilla Readability** (Firefox Okuma Modu'nun algoritması) ile ayıklanır ve DOMPurify ile temizlenir.
+- **Videolar:**
+  - Sayfadaki HLS (m3u8), MP4 ve YouTube videoları otomatik bulunur
+  - HLS akışları Safari'de yerel olarak, diğer tarayıcılarda hls.js ile oynatılır
+  - **Video** kategorisi DW Türkçe, Euronews Türkçe ve TRT Haber'in son videolarını gizlilik dostu YouTube oynatıcısıyla sunar
+- Okuma modu içeriği her zaman kaynak adı ve orijinal sayfa bağlantısıyla gösterilir.
+
+<div align="center">
+<img src="docs/media/reader-video.gif" alt="Okuma modu: haberin tamamı ve içindeki videonun oynatılması" width="800" />
+</div>
+
+---
+
+## ⚽ Spor Merkezi ve Tahminler
+
+**9 lig:** Süper Lig, Şampiyonlar Ligi, Avrupa Ligi, Konferans Ligi, Premier Lig, La Liga, Bundesliga, Serie A, Ligue 1
+
+- **Maçlar:** canlı skorlar (30 sn'de bir yenilenir), gol ve kart dakikaları, son 5 maç formu
+- **Maç detayı:** her maça tıklayınca skor tabelası, maç akışı (gol, kart, penaltı, değişiklik), takım istatistikleri (topla oynama, şut, korner, pas isabeti…), dizilişler ve kadrolar, son 5 maç, aralarındaki maçlar ve modelin maç öncesi tahmini; canlı maçlar otomatik yenilenir
+- **Puan durumu:** Şampiyonlar Ligi, Avrupa ve küme düşme bölgeleri renkli
+- **Oyuncu istatistikleri:** gol krallığı, asist krallığı, kaleciler (kurtarış, kurtarış oranı, gol yemediği maç)
+- **Takım sayfaları:** kadro ve oyuncu istatistikleri, sakatlar, son maçlar, kalan her maç için kazanma olasılığı
+- **Oyuncu sayfaları:** dakika, şut, pas, top kapma, kalecilik istatistikleri; 90 dakika başına değerler
+
+**Tahmin motorları**
 
 | Model | Yöntem |
 | --- | --- |
@@ -139,7 +205,7 @@ src/
 | Spor | ESPN |
 | Hava | Open-Meteo, BigDataCloud |
 
-> **Not:** Reklam engelleyici veya ağ filtresi bir kaynağı engellerse (ör. ESPN), uygulama aynı veriyi otomatik olarak okuyucu vekil üzerinden alır.
+> **Not:** Reklam engelleyici veya ağ filtresi bir kaynağı engellerse (ör. ESPN), uygulama aynı veriyi otomatik olarak okuyucu vekil üzerinden alır; vekilin hız sınırına takılmamak için istekler sıraya alınır ve sezonun tüm maçları yıl bazında tek istekte çekilir.
 
 ---
 

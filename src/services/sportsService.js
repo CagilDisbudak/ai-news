@@ -248,17 +248,21 @@ export async function fetchLeaders(leagueId, { signal } = {}) {
   return { season, goals: mapCategory('goalsLeaders'), assists: mapCategory('assistsLeaders') };
 }
 
-async function seasonFor(leagueId, signal) {
-  try {
-    return (await fetchLeaders(leagueId, { signal })).season;
-  } catch {
-    return seasonYearGuess();
-  }
+/** Sezon penceresi: ESPN sezon yılı, sezonun başladığı yıldır (2026-27 → 2026) */
+export function seasonWindow(leagueId, now = new Date()) {
+  const startMonth = leagueById(leagueId).domestic ? 7 : 8; // Temmuz / Ağustos
+  const year = now.getMonth() >= startMonth - 1 ? now.getFullYear() : now.getFullYear() - 1;
+  return { year, start: new Date(year, startMonth - 1, 1).getTime(), end: new Date(year + 1, 6, 15).getTime() };
+}
+
+// Eskiden istatistik uç noktasına istek atıyordu; takvimden hesaplamak bir isteği tasarruf eder
+async function seasonFor(leagueId) {
+  return seasonWindow(leagueId).year;
 }
 
 /** En çok kurtarış yapan kaleciler + detaylı kalecilik istatistikleri */
 export async function fetchKeepers(leagueId, { signal, limit = 10 } = {}) {
-  const season = await seasonFor(leagueId, signal);
+  const season = await seasonFor(leagueId);
   // Vekil kullanılıyorsa dakikalık istek sınırını aşmamak için daha az kaleci (her biri 2 istek)
   if (isProxied('site.api.espn.com') || isProxied('sports.core.api.espn.com')) limit = Math.min(limit, 6);
   const data = await cachedJSON(`${CORE}/${leagueId}/seasons/${season}/types/1/leaders?limit=${limit}`, { signal, ...LONG });
@@ -363,16 +367,52 @@ export async function fetchLeagueMonths(leagueId, { back = 0, forward = 0, signa
   return [...byId.values()].sort((a, b) => a.date - b.date);
 }
 
+/**
+ * Takvim yılının tüm lig maçları tek istekte (ESPN tarih aralığını desteklemiyor,
+ * ama yıl + limit sorgusunu destekliyor). Aylık sorgulara göre 6-8 kat daha az istek.
+ */
+export async function fetchLeagueYear(leagueId, year, { signal } = {}) {
+  const past = year < new Date().getFullYear();
+  const data = await cachedJSON(`${ESPN}/site/v2/sports/soccer/${leagueId}/scoreboard?dates=${year}&limit=1000`, {
+    signal,
+    ...LONG,
+    ttl: past ? 6 * 3600_000 : 10 * 60_000,
+  });
+  return (data?.events || []).map((e) => mapEvent(e, leagueId));
+}
+
+/** Bu sezonun bütün maçları (oynanmış + kalan); 2 istek, tüm sayfalar paylaşır */
+export async function fetchSeasonEvents(leagueId, { signal } = {}) {
+  const { year, start, end } = seasonWindow(leagueId);
+  const [first, second] = await Promise.all([
+    fetchLeagueYear(leagueId, year, { signal }),
+    fetchLeagueYear(leagueId, year + 1, { signal }).catch(() => []),
+  ]);
+  const byId = new Map();
+  for (const e of [...first, ...second]) if (e.date >= start && e.date <= end) byId.set(e.id, e);
+  return [...byId.values()].sort((a, b) => a.date - b.date);
+}
+
 /** Sezonun kalan maçları (simülasyon için) */
 export async function fetchRemainingFixtures(leagueId, { signal } = {}) {
-  const events = await fetchLeagueMonths(leagueId, { forward: 7, signal });
+  const events = await fetchSeasonEvents(leagueId, { signal });
   const cutoff = Date.now() - 3 * 3600_000;
   return events.filter((e) => e.state !== 'post' && e.date > cutoff && e.home?.id && e.away?.id);
 }
 
+/** Takımın bu sezon oynadığı maçlar (yeniden eskiye) ve kalan maçları */
+export async function fetchTeamSeason(leagueId, teamId, { signal } = {}) {
+  const id = String(teamId);
+  const events = (await fetchSeasonEvents(leagueId, { signal })).filter((e) => String(e.home?.id) === id || String(e.away?.id) === id);
+  return {
+    played: events.filter((e) => e.state === 'post').reverse(),
+    upcoming: events.filter((e) => e.state !== 'post'),
+  };
+}
+
 /** Oyuncu profili + sezon istatistikleri */
 export async function fetchAthlete(leagueId, athleteId, { signal } = {}) {
-  const season = await seasonFor(leagueId, signal);
+  const season = await seasonFor(leagueId);
   const base = `${CORE}/${leagueId}/seasons/${season}`;
   const [athlete, stats] = await Promise.all([
     cachedJSON(`${base}/athletes/${athleteId}`, { signal, ...LONG }),
@@ -436,38 +476,17 @@ const compactResult = (e) => ({
 
 /** Bu sezon oynanmış lig maçları (model eğitimi için sade kayıtlar) */
 export async function fetchSeasonResults(leagueId, { signal } = {}) {
-  const now = new Date();
-  // Avrupa ligleri Ağustos'ta, Avrupa kupaları Eylül'de başlar
-  const startMonth = leagueById(leagueId).domestic ? 7 : 8;
-  const startYear = now.getMonth() >= startMonth - 1 ? now.getFullYear() : now.getFullYear() - 1;
-  const months = [];
-  for (let d = new Date(startYear, startMonth - 1, 1); d <= now; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.push(new Date(d));
-
-  const lists = await Promise.all(
-    months.map((m) => {
-      const ym = yyyymm(m);
-      const isPast = m.getFullYear() < now.getFullYear() || m.getMonth() < now.getMonth();
-      const load = () =>
-        cachedJSON(`${ESPN}/site/v2/sports/soccer/${leagueId}/scoreboard?dates=${ym}&limit=200`, { signal, ...LONG, ttl: 30 * 60_000 }).then((d) =>
-          (d?.events || [])
-            .map((e) => mapEvent(e, leagueId))
-            .filter((e) => e.state === 'post' && e.home?.id && e.away?.id && e.home.score != null && e.away.score != null)
-            .map(compactResult)
-            .filter((r) => Number.isFinite(r.hg) && Number.isFinite(r.ag))
-        );
-      // Biten aylar 7 gün, içinde bulunulan ay 30 dk saklanır
-      return persisted(`results:${leagueId}:${ym}`, isPast ? 7 * 86400000 : 30 * 60_000, load).catch(() => []);
-    })
-  );
-  const byId = new Map();
-  for (const r of lists.flat()) byId.set(r.id, r);
-  return [...byId.values()].sort((a, b) => a.date - b.date);
+  const events = await fetchSeasonEvents(leagueId, { signal });
+  return events
+    .filter((e) => e.state === 'post' && e.home?.id && e.away?.id && e.home.score != null && e.away.score != null)
+    .map(compactResult)
+    .filter((r) => Number.isFinite(r.hg) && Number.isFinite(r.ag));
 }
 
 /** Önceki iki sezonun sezon sonu puan durumları (model önseli) */
 export async function fetchPreviousStandings(leagueId, { signal } = {}) {
   if (!leagueById(leagueId).domestic) return [[], []];
-  const season = await seasonFor(leagueId, signal);
+  const season = await seasonFor(leagueId);
   const load = (year) =>
     persisted(`standings:${leagueId}:${year}`, 30 * 86400000, async () => {
       const data = await cachedJSON(`${ESPN}/v2/sports/soccer/${leagueId}/standings?season=${year}`, { signal, ...LONG });
@@ -480,4 +499,167 @@ export async function fetchPreviousStandings(leagueId, { signal } = {}) {
       }));
     }).catch(() => []);
   return Promise.all([load(season - 1), load(season - 2)]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Maç detayı (istatistikler, olaylar, kadrolar)                        */
+/* ------------------------------------------------------------------ */
+
+const EVENT_KIND = {
+  goal: 'goal',
+  'goal---header': 'goal',
+  'goal---free-kick': 'goal',
+  'goal---volley': 'goal',
+  'penalty---scored': 'penaltyGoal',
+  'own-goal': 'ownGoal',
+  'penalty---missed': 'penaltyMissed',
+  'penalty---saved': 'penaltySaved',
+  'yellow-card': 'yellow',
+  'red-card': 'red',
+  'yellow-red-card': 'red',
+  substitution: 'sub',
+};
+
+const TEAM_STAT_KEYS = [
+  ['possessionPct', 'Topla oynama', '%'],
+  ['totalShots', 'Şut'],
+  ['shotsOnTarget', 'İsabetli şut'],
+  ['blockedShots', 'Engellenen şut'],
+  ['wonCorners', 'Korner'],
+  ['offsides', 'Ofsayt'],
+  ['foulsCommitted', 'Faul'],
+  ['yellowCards', 'Sarı kart'],
+  ['redCards', 'Kırmızı kart'],
+  ['saves', 'Kurtarış'],
+  ['totalPasses', 'Pas'],
+  ['passPct', 'Pas isabeti', 'ratio'],
+  ['totalTackles', 'Top kapma'],
+  ['interceptions', 'Pas arası'],
+];
+
+function mapLineup(roster) {
+  const players = (roster?.roster || []).map((p) => {
+    const st = Object.fromEntries((p.stats || []).map((x) => [x.name, Number(x.value ?? x.displayValue) || 0]));
+    return {
+      id: p.athlete?.id,
+      name: p.athlete?.displayName || '—',
+      jersey: p.jersey || '',
+      position: p.position?.abbreviation || '',
+      starter: Boolean(p.starter),
+      subbedIn: Boolean(p.subbedIn),
+      subbedOut: Boolean(p.subbedOut),
+      formationPlace: Number(p.formationPlace) || 99,
+      goals: st.totalGoals || 0,
+      assists: st.goalAssists || 0,
+      shots: st.totalShots || 0,
+      yellow: st.yellowCards || 0,
+      red: st.redCards || 0,
+      saves: st.saves || 0,
+    };
+  });
+  return {
+    teamId: String(roster?.team?.id || ''),
+    formation: roster?.formation || '',
+    starters: players.filter((p) => p.starter).sort((a, b) => a.formationPlace - b.formationPlace),
+    bench: players.filter((p) => !p.starter).sort((a, b) => Number(b.subbedIn) - Number(a.subbedIn)),
+  };
+}
+
+export async function fetchMatchSummary(leagueId, eventId, { signal } = {}) {
+  const data = await cachedJSON(`${ESPN}/site/v2/sports/soccer/${leagueId}/summary?event=${eventId}`, { signal, ...LONG, ttl: 20_000 });
+  const comp = data?.header?.competitions?.[0] || {};
+  const type = comp.status?.type || {};
+  const side = (homeAway) => comp.competitors?.find((c) => c.homeAway === homeAway);
+  const teamStats = (id) => {
+    const t = data?.boxscore?.teams?.find((x) => String(x.team?.id) === String(id));
+    return Object.fromEntries((t?.statistics || []).map((s) => [s.name, Number(s.displayValue)]));
+  };
+  const lineups = (data?.rosters || []).map(mapLineup);
+  const nameToSub = new Map();
+  lineups.forEach((l) => l.bench.concat(l.starters).forEach((p) => nameToSub.set(p.name, p)));
+
+  const buildTeam = (c) => {
+    if (!c) return null;
+    const id = String(c.team?.id || '');
+    const last5 = data?.lastFiveGames?.find((g) => String(g.team?.id) === id)?.events || [];
+    return {
+      id,
+      name: teamName(c.team),
+      logo: c.team?.logos?.[0]?.href || c.team?.logo || '',
+      score: c.score ?? null,
+      winner: Boolean(c.winner),
+      stats: teamStats(id),
+      form: last5.map((e) => e.gameResult).join(''),
+      last5: last5.map((e) => ({
+        result: e.gameResult,
+        score: e.score,
+        atVs: e.atVs,
+        opponent: TEAM_TR[e.opponent?.displayName] || e.opponent?.displayName || '',
+        date: Date.parse(e.gameDate),
+        competition: e.leagueAbbreviation || e.competitionName || '',
+      })),
+    };
+  };
+
+  const events = (data?.keyEvents || [])
+    .map((k) => {
+      const kind = EVENT_KIND[k.type?.type];
+      if (!kind) return null;
+      const names = (k.participants || []).map((p) => p.athlete?.displayName).filter(Boolean);
+      let playerIn = null;
+      let playerOut = null;
+      if (kind === 'sub') {
+        // Hangisinin girdiğini kadrodaki "subbedIn" bayrağından çıkar
+        const inIdx = names.findIndex((n) => nameToSub.get(n)?.subbedIn);
+        playerIn = names[inIdx >= 0 ? inIdx : 1] || null;
+        playerOut = names.find((n) => n !== playerIn) || null;
+      }
+      return {
+        kind,
+        minute: k.clock?.displayValue || '',
+        teamId: String(k.team?.id || ''),
+        player: kind === 'sub' ? playerIn : names[0] || '',
+        playerOut,
+      };
+    })
+    .filter(Boolean);
+
+  const series = data?.seasonseries?.[0];
+  const h2h = (series?.events || [])
+    .filter((e) => e.statusType?.state === 'post' || e.status?.type?.state === 'post')
+    .map((e) => {
+      const h = e.competitors?.find((c) => c.homeAway === 'home');
+      const a = e.competitors?.find((c) => c.homeAway === 'away');
+      return {
+        id: e.id,
+        date: Date.parse(e.date),
+        home: TEAM_TR[h?.team?.displayName] || h?.team?.displayName,
+        away: TEAM_TR[a?.team?.displayName] || a?.team?.displayName,
+        homeScore: h?.score,
+        awayScore: a?.score,
+        competition: e.competitionName || '',
+      };
+    })
+    .sort((x, y) => y.date - x.date);
+
+  return {
+    id: String(eventId),
+    leagueId,
+    date: Date.parse(comp.date),
+    timeKnown: comp.timeValid !== false,
+    state: type.state || 'pre',
+    statusLabel: STATUS_TR[type.name] !== undefined ? STATUS_TR[type.name] : type.shortDetail,
+    clock: type.state === 'in' ? comp.status?.displayClock : null,
+    venue: data?.gameInfo?.venue?.fullName || '',
+    attendance: data?.gameInfo?.attendance || null,
+    referee: data?.gameInfo?.officials?.[0]?.displayName || '',
+    home: buildTeam(side('home')),
+    away: buildTeam(side('away')),
+    teamStatKeys: TEAM_STAT_KEYS,
+    events,
+    lineups,
+    h2h,
+    h2hSummary: series?.summary || '',
+    commentary: (data?.commentary || []).map((c) => ({ minute: c.time?.displayValue || '', text: c.text || '' })).filter((c) => c.text),
+  };
 }

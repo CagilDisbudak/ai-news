@@ -3,11 +3,11 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, HeartPulse, CalendarDays, Crown, Hand, Sparkles, Target } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import StandingsTable from '../components/sports/StandingsTable';
-import { FormDots, LoadError, OutcomeBar, PlayerAvatar, POSITION_TR, SkeletonRows, StatTile, TeamLink, TeamLogo, playerHref } from '../components/sports/ui';
+import { FormDots, LoadError, OutcomeBar, PlayerAvatar, POSITION_TR, SkeletonRows, StatTile, TeamLink, TeamLogo, matchHref, playerHref } from '../components/sports/ui';
 import useAsync from '../hooks/useAsync';
 import useDocumentTitle from '../hooks/useDocumentTitle';
 import useLeagueModel from '../hooks/useLeagueModel';
-import { fetchLeagueMonths, fetchRoster, fetchStandings, fetchTeamFixtures, leagueById, totalLeagueGames, zoneLabel } from '../services/sportsService';
+import { fetchRoster, fetchStandings, fetchTeamSeason, leagueById, totalLeagueGames, zoneLabel } from '../services/sportsService';
 import { projectTeam } from '../utils/seasonSimulator';
 
 const POSITION_ORDER = ['G', 'D', 'M', 'F'];
@@ -136,17 +136,10 @@ export default function Team() {
   const league = leagueById(leagueId);
   const standings = useAsync((signal) => fetchStandings(leagueId, { signal }), leagueId);
   const roster = useAsync((signal) => fetchRoster(leagueId, teamId, { signal }), `${leagueId}:${teamId}`);
-  const fixtures = useAsync((signal) => fetchTeamFixtures(leagueId, teamId, { signal }), `${leagueId}:${teamId}:fx`);
-  const recent = useAsync(
-    (signal) =>
-      fetchLeagueMonths(leagueId, { back: 2, signal }).then((events) =>
-        events
-          .filter((e) => e.state === 'post' && (String(e.home.id) === String(teamId) || String(e.away.id) === String(teamId)))
-          .slice(-6)
-          .reverse()
-      ),
-    `${leagueId}:${teamId}:recent`
-  );
+  // Kalan maçlar ve son sonuçlar, ligin sezon verisinden (diğer sayfalarla paylaşılan tek önbellek)
+  const season = useAsync((signal) => fetchTeamSeason(leagueId, teamId, { signal }), `${leagueId}:${teamId}:season`);
+  const fixtures = { status: season.status, data: season.data?.upcoming, reload: season.reload };
+  const recent = { status: season.status, data: season.data?.played.slice(0, 6) };
 
   const rows = useMemo(() => standings.data?.rows || [], [standings.data]);
   const row = rows.find((r) => String(r.teamId) === String(teamId));
@@ -219,7 +212,8 @@ export default function Team() {
                 {projection.matches.slice(0, 8).map(({ fixture, isHome, win, draw, loss }) => {
                   const opp = isHome ? fixture.away : fixture.home;
                   return (
-                    <li key={fixture.id} className="py-3 grid grid-cols-[auto_1fr] sm:grid-cols-[7rem_1fr_12rem] gap-x-4 gap-y-2 items-center">
+                    <li key={fixture.id} className="relative py-3 grid grid-cols-[auto_1fr] sm:grid-cols-[7rem_1fr_12rem] gap-x-4 gap-y-2 items-center hover:bg-gray-50 dark:hover:bg-gray-900">
+                      <Link to={matchHref(leagueId, fixture.id)} className="absolute inset-0" aria-label="Maç önizlemesi" />
                       <span className="text-[11px] font-mono text-gray-500 leading-tight">
                         {new Date(fixture.date).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', weekday: 'short' })}
                         <span className="block">
@@ -266,7 +260,8 @@ export default function Team() {
                   const r = resultFor(m, teamId);
                   if (!r) return null;
                   return (
-                    <li key={m.id} className="py-2.5 flex items-center gap-3 text-sm text-black dark:text-white">
+                    <li key={m.id} className="relative py-2.5 flex items-center gap-3 text-sm text-black dark:text-white hover:bg-gray-50 dark:hover:bg-gray-900">
+                      <Link to={matchHref(leagueId, m.id)} className="absolute inset-0" aria-label="Maç istatistikleri" />
                       <span
                         className={`w-6 h-6 flex items-center justify-center text-[11px] font-black text-white ${
                           r.code === 'W' ? 'bg-green-600' : r.code === 'L' ? 'bg-accent-500' : 'bg-gray-400'

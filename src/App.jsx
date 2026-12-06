@@ -17,6 +17,7 @@ const Sports = lazy(() => import('./pages/Sports'));
 const Saved = lazy(() => import('./pages/Saved'));
 const Team = lazy(() => import('./pages/Team'));
 const Player = lazy(() => import('./pages/Player'));
+const Match = lazy(() => import('./pages/Match'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
 function App() {
@@ -45,6 +46,7 @@ function App() {
               <Route path="/spor" element={<Sports />} />
               <Route path="/spor/takim/:leagueId/:teamId" element={<Team />} />
               <Route path="/spor/oyuncu/:leagueId/:athleteId" element={<Player />} />
+              <Route path="/spor/mac/:leagueId/:eventId" element={<Match />} />
               <Route path="/kaydedilenler" element={<Saved />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
