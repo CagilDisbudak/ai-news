@@ -7,6 +7,7 @@ import NewsCard from '../components/NewsCard';
 import { PageSpinner } from '../components/Skeletons';
 import { useMarket } from '../context/MarketContext';
 import { useNews } from '../context/NewsContext';
+import { usePreferences } from '../context/PreferencesContext';
 import useDocumentTitle from '../hooks/useDocumentTitle';
 import { CHART_ASSETS, cross, fetchHistory } from '../services/marketService';
 import { computeStats, describeTechnicals, PROJECTION_STEPS } from '../utils/indicators';
@@ -324,7 +325,7 @@ function PriceChart({ asset, range, theme }) {
       <div className="mt-4 flex items-center justify-between text-[11px] text-gray-500 font-mono gap-2 flex-wrap">
         <span>Kaynak: {assetMeta?.kind === 'coin' ? 'CoinGecko' : 'Frankfurter (Avrupa Merkez Bankası)'}</span>
         {(PROJECTION_STEPS[range] ?? 0) > 0 ? (
-          <span className="text-gray-200 border border-gray-700 px-2 py-1">
+          <span className="text-gray-700 border border-gray-300 dark:text-gray-200 dark:border-gray-700 px-2 py-1">
             Kesikli çizgi: model medyanı · gölge: %80 olasılık aralığı (FHS Monte Carlo)
           </span>
         ) : (
@@ -348,10 +349,10 @@ function PriceChart({ asset, range, theme }) {
   );
 }
 
-/** Finans her zaman koyu "terminal" zeminde: alt bileşenlerin dark: stilleri burada devreye girer. */
+/** Sayfa kabı: zemin ve metin rengi sitenin temasını izler (açık temada kâğıt, koyu temada mürekkep). */
 function Terminal({ children }) {
   return (
-    <div className="dark bg-dark-bg text-gray-100 min-h-[70vh]">
+    <div className="min-h-[70vh]">
       <div className="wrap py-10 md:py-12">{children}</div>
     </div>
   );
@@ -361,6 +362,7 @@ const Finance = () => {
   useDocumentTitle('Finans Merkezi');
   const { snapshot, rates, quoteMap, status, refreshing, refresh } = useMarket();
   const { items } = useNews();
+  const { theme } = usePreferences();
   const [asset, setAsset] = useState('TRY');
   const [range, setRange] = useState('1M');
 
@@ -378,7 +380,7 @@ const Finance = () => {
     return (
       <Terminal>
       <div className="py-20 text-center">
-        <h1 className="font-serif font-extrabold text-4xl mb-6 text-white">Piyasa verisine ulaşılamadı</h1>
+        <h1 className="font-serif font-extrabold text-4xl mb-6 text-black dark:text-white">Piyasa verisine ulaşılamadı</h1>
         <button type="button" onClick={refresh} className="btn-primary">
           <RefreshCw size={14} /> Tekrar dene
         </button>
@@ -398,7 +400,7 @@ const Finance = () => {
         right={
           <>
             {snapshot?.updatedAt && (
-              <span className="kicker !text-xs text-gray-400">Son güncelleme {formatTime(snapshot.updatedAt)}</span>
+              <span className="kicker !text-xs text-gray-600 dark:text-gray-400">Son güncelleme {formatTime(snapshot.updatedAt)}</span>
             )}
             <button type="button" onClick={refresh} disabled={refreshing} className="btn-outline">
               <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} /> {refreshing ? 'Yenileniyor' : 'Yenile'}
@@ -407,7 +409,7 @@ const Finance = () => {
         }
       />
 
-      <div className="grid grid-cols-2 md:grid-cols-4 border-t border-l border-dark-border mb-12">
+      <div className="grid grid-cols-2 md:grid-cols-4 border-t border-l border-gray-200 dark:border-dark-border mb-12">
         {cards.map((q) => {
           const chartCode = CARD_TO_CHART[q.key];
           const active = chartCode && chartCode === asset;
@@ -418,12 +420,12 @@ const Finance = () => {
               type="button"
               disabled={!chartCode}
               onClick={() => chartCode && setAsset(chartCode)}
-              className={`group text-left p-4 md:p-5 min-h-[124px] flex flex-col gap-2.5 border-r border-b border-dark-border transition-colors disabled:cursor-default ${
-                active ? 'bg-hl text-ink' : 'hover:bg-gray-900'
+              className={`group text-left p-4 md:p-5 min-h-[124px] flex flex-col gap-2.5 border-r border-b border-gray-200 dark:border-dark-border transition-colors disabled:cursor-default ${
+                active ? 'bg-hl text-ink' : 'text-black dark:text-white hover:bg-gray-100 dark:hover:bg-gray-900'
               }`}
               aria-pressed={active}
             >
-              <div className={`flex items-center justify-between gap-2 ${active ? '' : 'text-gray-300'}`}>
+              <div className={`flex items-center justify-between gap-2 ${active ? '' : 'text-gray-600 dark:text-gray-300'}`}>
                 <span className="kicker">{q.label}</span>
                 <span className="text-[11px] font-semibold opacity-75">{q.key.includes('BTC') || q.key.includes('ETH') ? '24 saat' : 'günlük'}</span>
               </div>
@@ -443,7 +445,7 @@ const Finance = () => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-8 min-w-0">
         <div className="flex flex-col">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pt-4 border-t-2 border-gray-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pt-4 border-t-2 border-black dark:border-gray-200">
             <label htmlFor="chart-asset" className="sr-only">Grafik varlığı</label>
             <select
               id="chart-asset"
@@ -455,7 +457,7 @@ const Finance = () => {
                 <option key={a.code} value={a.code}>{a.label}</option>
               ))}
             </select>
-            <div className="flex items-center border-[1.5px] border-gray-200" role="group" aria-label="Zaman aralığı">
+            <div className="flex items-center border-[1.5px] border-black dark:border-gray-200" role="group" aria-label="Zaman aralığı">
               {RANGES.map((r) => (
                 <button
                   key={r}
@@ -463,7 +465,7 @@ const Finance = () => {
                   onClick={() => setRange(r)}
                   aria-pressed={range === r}
                   className={`min-w-[44px] min-h-[38px] px-3 text-xs font-bold transition-colors ${
-                    range === r ? 'bg-hl text-ink' : 'text-gray-300 hover:text-white'
+                    range === r ? 'bg-hl text-ink' : 'text-gray-700 hover:text-black dark:text-gray-300 dark:hover:text-white'
                   }`}
                 >
                   {RANGE_TR[r]}
@@ -471,7 +473,7 @@ const Finance = () => {
               ))}
             </div>
           </div>
-          <PriceChart asset={asset} range={range} theme="dark" />
+          <PriceChart asset={asset} range={range} theme={theme} />
         </div>
         <ScenarioPanel asset={asset} />
         </div>
@@ -479,8 +481,8 @@ const Finance = () => {
         <div className="space-y-8">
           <Converter rates={rates} />
           {marketNews.length > 0 && (
-            <section className="pt-4 border-t-2 border-gray-200" aria-labelledby="market-news">
-              <h2 id="market-news" className="font-serif font-extrabold text-[28px] tracking-[-0.02em] text-white mb-1">Piyasa haberleri</h2>
+            <section className="pt-4 border-t-2 border-black dark:border-gray-200" aria-labelledby="market-news">
+              <h2 id="market-news" className="font-serif font-extrabold text-[28px] tracking-[-0.02em] text-black dark:text-white mb-1">Piyasa haberleri</h2>
               <div>
                 {marketNews.map((item) => (
                   <NewsCard key={item.id} item={item} variant="compact" />

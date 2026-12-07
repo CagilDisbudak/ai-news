@@ -195,7 +195,7 @@ const Navbar = () => {
             <NavLink to="/spor" className={sectionLink}>
               <span>Spor</span>
             </NavLink>
-            <SearchInput inputRef={desktopInput} query={query} setQuery={setQuery} className="w-56 ml-3" />
+            <SearchInput inputRef={desktopInput} query={query} setQuery={setQuery} className="w-48 ml-2" />
           </div>
         </div>
       </div>

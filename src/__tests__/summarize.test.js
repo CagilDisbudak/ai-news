@@ -37,3 +37,13 @@ describe('trendingTopics', () => {
     expect(topics[0].label).toBe('Arda Güler');
   });
 });
+
+describe('trendingTopics: kaynak adları', () => {
+  it('başlıktaki kanal adı ve alan adı gündem konusu sayılmaz', () => {
+    const items = [1, 2, 3].map((i) => ({ title: `Yeni Dacia Striker incelemesi ${i} | OTOPARK.com`, sourceName: 'OTOPARK.com' }));
+    const keys = trendingTopics(items).map((t) => (t.label || t).toString().toLocaleLowerCase('tr-TR'));
+    expect(keys).not.toContain('otopark');
+    expect(keys).not.toContain('com');
+    expect(keys).toContain('dacia striker');
+  });
+});

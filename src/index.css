@@ -61,7 +61,7 @@
 
   /* Kategori bağlantıları */
   .filter-btn {
-    @apply whitespace-nowrap px-3 py-2 font-sans font-bold uppercase text-sm text-gray-700 dark:text-gray-400 transition-colors;
+    @apply whitespace-nowrap px-2.5 py-2 font-sans font-bold uppercase text-sm text-gray-700 dark:text-gray-400 transition-colors;
     font-stretch: 85%;
     letter-spacing: 0.02em;
   }

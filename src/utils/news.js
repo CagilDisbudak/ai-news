@@ -1,4 +1,4 @@
-import { categoryImage, keywordImage, KEYWORD_IMAGES } from '../config/feeds';
+import { categoryImage, keywordImage, KEYWORD_IMAGES, stockPoolUrls } from '../config/feeds';
 import { containsWord, decodeEntities, escapeRegExp, hashString, normalizeTr, stripHtml, truncate } from './text';
 
 /* ------------------------------------------------------------------ */
@@ -69,10 +69,15 @@ function imagesInHtml(html) {
   return out;
 }
 
-function keywordImageFor(normalizedTitle, width) {
-  const hit = KEYWORD_IMAGES.find((entry) => entry.words.some((w) => containsWord(normalizedTitle, w)));
-  return hit ? keywordImage(hit.id, width) : null;
+function keywordImageFor(normalizedTitle, category, width, seed) {
+  const index = KEYWORD_IMAGES.findIndex(
+    (entry) => (!entry.category || entry.category === category) && entry.words.some((w) => containsWord(normalizedTitle, w))
+  );
+  return index === -1 ? null : { url: keywordImage(KEYWORD_IMAGES[index].id, width, seed), pool: `kw:${index}` };
 }
+
+/** Görselsiz haberde stok görsel seçimi için kararlı tohum (bağlantı, yoksa başlık) */
+const imageSeed = (raw) => String(raw.link || raw.guid || raw.title || '');
 
 export function extractImage(raw, category, width = 800) {
   const candidates = [enclosureImage(raw.enclosure), raw.thumbnail, ...imagesInHtml(raw.description), ...imagesInHtml(raw.content)]
@@ -83,7 +88,11 @@ export function extractImage(raw, category, width = 800) {
   if (real) return { url: real, isStock: false };
 
   const title = normalizeTr(decodeEntities(raw.title || ''));
-  return { url: keywordImageFor(title, width) || categoryImage(category, width), isStock: true };
+  const seed = imageSeed(raw);
+  // pool: görselin geldiği stok havuzu; mergeAndSort aynı havuzdaki çakışmaları dağıtır
+  const keyword = keywordImageFor(title, category, width, seed);
+  if (keyword) return { url: keyword.url, isStock: true, pool: keyword.pool };
+  return { url: categoryImage(category, width, seed), isStock: true, pool: `cat:${category}` };
 }
 
 /* ------------------------------------------------------------------ */
@@ -295,9 +304,23 @@ export function calcReadingTime(text) {
   return Math.max(1, Math.round(words / 200));
 }
 
-function canonicalLink(link) {
+// Aynı haberin farklı paylaşım bağlantılarını birleştirmek için atılan takip parametreleri
+const TRACKING_PARAM = /^(utm|at_|fbclid$|gclid$|ref$|ref_src$|cmpid$|from$|source$)/i;
+
+/**
+ * Tekilleştirme anahtarı. Yalnızca takip parametreleri atılır: anlamlı sorgu parametreleri
+ * kalır. (Eskiden tüm sorgu atılıyordu: "youtube.com/watch?v=..." biçimindeki bütün videolar
+ * aynı kimliği alıp tek videoya iniyordu.)
+ */
+export function canonicalLink(link) {
   if (!link) return '';
-  return link.replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/^https?:\/\/(www\.)?/i, '').toLowerCase();
+  const [base, query = ''] = link.replace(/#.*$/, '').split('?');
+  const kept = query
+    .split('&')
+    .filter((pair) => pair && !TRACKING_PARAM.test(pair.split('=')[0]))
+    .sort();
+  const path = base.replace(/\/+$/, '').replace(/^https?:\/\/(www\.)?/i, '').toLowerCase();
+  return kept.length ? `${path}?${kept.join('&')}` : path;
 }
 
 // YouTube açıklamalarındaki kanal kalıp metni (abonelik, uygulama linkleri, sosyal medya)
@@ -344,7 +367,8 @@ export function normalizeItem(raw, feed, now = Date.now()) {
     country: feed.country || null,
     image: image.url,
     isStockImage: image.isStock,
-    fallbackImage: categoryImage(feed.category),
+    stockPool: image.pool || null,
+    fallbackImage: categoryImage(feed.category, 800, imageSeed(raw)),
     readingTime: calcReadingTime(plainBody),
     wordCount: plainBody ? plainBody.split(/\s+/).length : 0,
     sentiment: sentiment.key,
@@ -365,7 +389,30 @@ export function mergeAndSort(items) {
     seenTitles.add(titleKey);
     out.push(item);
   }
-  return out.sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0));
+  return spreadStockImages(out.sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0)));
+}
+
+/**
+ * Havuzdan gelen stok kapaklar hash'e göre seçildiği için çakışabilir (9 görsel, 15 haber).
+ * Sıralı listede, aynı havuzdan daha yeni bir haberin kullandığı stok görsel havuzdaki
+ * bir sonraki boş görselle değiştirilir; havuz tükenince baştan başlanır. Kategori
+ * havuzları ve anahtar kelime havuzları (ör. "bitcoin") ayrı ayrı dağıtılır.
+ */
+function spreadStockImages(items) {
+  const used = new Map(); // havuz adı -> kullanılan URL'ler
+  return items.map((item) => {
+    if (!item.isStockImage || !item.stockPool) return item;
+    const pool = stockPoolUrls(item.stockPool);
+    if (pool.length < 2) return item;
+    const at = pool.indexOf(item.image);
+    if (at === -1) return item;
+    let taken = used.get(item.stockPool);
+    if (!taken || taken.size >= pool.length) used.set(item.stockPool, (taken = new Set()));
+    let pick = at;
+    while (taken.has(pool[pick])) pick = (pick + 1) % pool.length;
+    taken.add(pool[pick]);
+    return pick === at ? item : { ...item, image: pool[pick], fallbackImage: pool[pick] };
+  });
 }
 
 /** Haber listesini arama sorgusu ile filtreler (Türkçe/aksan duyarsız, tüm kelimeler eşleşmeli). */

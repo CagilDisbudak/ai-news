@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  analyzeSentiment, cleanTitle, detectLanguage, extractImage, extractTags, findRelated, mergeAndSort, normalizeItem, parseFeedDate, searchNews,
+  analyzeSentiment, canonicalLink, cleanTitle, detectLanguage, extractImage, extractTags, findRelated, mergeAndSort, normalizeItem, parseFeedDate, searchNews,
 } from '../utils/news';
 
 const spor = (name) => ({ category: 'spor', sourceName: name, lang: 'tr' });
@@ -33,6 +33,33 @@ describe('extractImage', () => {
   it('"ai" anahtar kelimesi "bayram" gibi kelimelerle eşleşmez', () => {
     const img = extractImage({ title: 'Bayram tatili uzatıldı' }, 'gündem');
     expect(img.url).not.toContain('photo-1677442136019');
+  });
+  it('görselsiz spor haberleri tek bir kapakta toplanmaz (kicker feed\'i hiç görsel vermiyor)', () => {
+    const urls = Array.from({ length: 12 }, (_, i) =>
+      extractImage({ title: `Bundesliga Spieltag ${i}`, link: `https://www.kicker.de/haber-${i}/artikel` }, 'spor').url
+    );
+    expect(new Set(urls).size).toBeGreaterThan(4);
+    // Aynı haber her yenilemede aynı görseli alır
+    expect(extractImage({ title: 'Bundesliga Spieltag 3', link: 'https://www.kicker.de/haber-3/artikel' }, 'spor').url).toBe(urls[3]);
+  });
+  it('spor dalına uygun stok görsel seçer, Almanca başlıkta da', () => {
+    const tennis = extractImage({ title: 'Zverev scheitert im Tennis-Halbfinale', link: 'a' }, 'spor');
+    expect(['photo-1554068865', 'photo-1595435934249'].some((id) => tennis.url.includes(id))).toBe(true);
+    const golf = extractImage({ title: 'Woods gibt Golf-Comeback', link: 'b' }, 'spor');
+    expect(['photo-1535131749006', 'photo-1587174486073'].some((id) => golf.url.includes(id))).toBe(true);
+  });
+  it('mergeAndSort, aynı kategorideki görselsiz haberlere ard arda aynı stok kapağı vermez', () => {
+    const feed = { category: 'spor', sourceName: 'kicker', lang: 'de' };
+    const items = Array.from({ length: 9 }, (_, i) =>
+      normalizeItem({ title: `Spielbericht Nummer ${i}`, link: `https://www.kicker.de/x-${i}`, pubDate: `2026-12-06 0${i}:00:00` }, feed)
+    );
+    const covers = mergeAndSort(items).map((it) => it.image);
+    expect(new Set(covers).size).toBe(9);
+  });
+  it('spor anahtar kelimeleri başka kategorilerde devreye girmez ("VW Golf")', () => {
+    const img = extractImage({ title: 'Yeni VW Golf elektrikli versiyonuyla geliyor', link: 'c' }, 'teknoloji');
+    expect(img.url).not.toContain('photo-1535131749006');
+    expect(img.url).not.toContain('photo-1587174486073');
   });
 });
 
@@ -121,5 +148,24 @@ describe('findRelated', () => {
       { id: 'c', title: 'Dolar yükseldi', category: 'ekonomi', tags: ['Dolar'], publishedAt: 2 },
     ];
     expect(findRelated(items, base).map((i) => i.id)).toEqual(['b']);
+  });
+});
+
+describe('canonicalLink', () => {
+  it('YouTube videolarını ayırt eder (eski hata: tüm watch?v= videoları tek kimliğe iniyordu)', () => {
+    expect(canonicalLink('https://www.youtube.com/watch?v=aaa')).not.toBe(canonicalLink('https://www.youtube.com/watch?v=bbb'));
+  });
+  it('takip parametrelerini ve parçayı atar, aynı haberi birleştirir', () => {
+    const a = canonicalLink('https://www.sporx.com/haber-SXHBQ1?utm_source=icerikPaylas');
+    expect(a).toBe('sporx.com/haber-sxhbq1');
+    expect(canonicalLink('https://www.kicker.de/x-1/artikel#omrss')).toBe('kicker.de/x-1/artikel');
+    expect(canonicalLink('http://site.com/a/?id=5&utm_medium=rss')).toBe(canonicalLink('https://www.site.com/a?id=5'));
+  });
+  it('farklı kanalların videoları birleştirmede kaybolmaz', () => {
+    const feed = { category: 'otomotiv', sourceName: 'Kanal', lang: 'tr' };
+    const items = ['a1', 'b2', 'c3'].map((v, i) =>
+      normalizeItem({ title: `Video ${i}`, link: `https://www.youtube.com/watch?v=${v}`, pubDate: '2026-12-06 08:30:00' }, feed)
+    );
+    expect(mergeAndSort(items)).toHaveLength(3);
   });
 });
