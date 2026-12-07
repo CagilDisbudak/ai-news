@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, BookOpen, Clock, ExternalLink, Headphones, Loader2, Minus, Pause, Play, Plus, Sparkles, Square } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Clock, ExternalLink, Headphones, Loader2, Minus, Pause, Play, Plus, SkipBack, SkipForward, Sparkles, Square } from 'lucide-react';
 import ShareButtons from '../components/ShareButtons';
 import BookmarkButton from '../components/BookmarkButton';
 import SmartImage from '../components/SmartImage';
@@ -13,7 +13,8 @@ import { useNews } from '../context/NewsContext';
 import { FONT_SCALES, usePreferences } from '../context/PreferencesContext';
 import { useItemTranslation, useTranslationMap } from '../context/TranslationContext';
 import useDocumentTitle from '../hooks/useDocumentTitle';
-import useSpeech from '../hooks/useSpeech';
+import useSpeech, { SPEECH_RATES } from '../hooks/useSpeech';
+import { voiceLabel } from '../utils/speechText';
 import { fetchFullArticle } from '../services/articleService';
 import { translateHtml, translateText } from '../services/translateService';
 import { cleanTitle, findRelated, SENTIMENT_META } from '../utils/news';
@@ -40,6 +41,20 @@ function extractParagraphs(html) {
   return text ? [text] : [];
 }
 
+const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform || navigator.userAgent);
+const isWindows = typeof navigator !== 'undefined' && /Win/.test(navigator.platform || navigator.userAgent);
+const isEdge = typeof navigator !== 'undefined' && /Edg\//.test(navigator.userAgent);
+
+/** Cihazda yalnızca robotik ses varsa daha doğal sesin nasıl açılacağını söyler */
+function VoiceTip({ speech }) {
+  if (!speech.lowQualityVoice) return null;
+  let tip = 'Daha doğal bir ses için cihazınızın ayarlarından Türkçe "gelişmiş" sesi indirebilirsiniz.';
+  if (isMac)
+    tip = 'Daha doğal ses için: Sistem Ayarları › Erişilebilirlik › Sesli İçerik › Sistem Sesi › Sesleri Yönet… › Türkçe bölümünden "Yelda" sesinin gelişmiş (Enhanced) sürümünü indirip sayfayı yenileyin.';
+  else if (isWindows && !isEdge) tip = 'Microsoft Edge tarayıcısında doğal Türkçe sesler (Emel, Ahmet) hazır gelir; aynı sayfayı Edge ile açabilirsiniz.';
+  return <p className="basis-full text-[11px] text-gray-600 dark:text-gray-400 leading-snug max-w-xl">{tip}</p>;
+}
+
 function ListenControls({ speech, onPlay, minutes }) {
   if (!speech.supported) return null;
   if (speech.state === 'idle') {
@@ -49,15 +64,59 @@ function ListenControls({ speech, onPlay, minutes }) {
       </button>
     );
   }
+  const btn = 'w-9 h-9 inline-flex items-center justify-center hover:bg-black/10 disabled:opacity-30';
+  const nextRate = SPEECH_RATES[(SPEECH_RATES.indexOf(speech.rate) + 1) % SPEECH_RATES.length] ?? 1;
   return (
-    <div className="inline-flex items-center border-2 border-black bg-hl text-ink">
-      <button type="button" onClick={speech.state === 'playing' ? speech.pause : speech.resume} className="w-10 h-9 inline-flex items-center justify-center hover:bg-black/10" aria-label={speech.state === 'playing' ? 'Duraklat' : 'Devam et'}>
-        {speech.state === 'playing' ? <Pause size={15} /> : <Play size={15} />}
-      </button>
-      <span className="text-xs font-bold w-10 text-center tabular">{Math.round(speech.progress * 100)}%</span>
-      <button type="button" onClick={speech.stop} className="w-10 h-9 inline-flex items-center justify-center hover:bg-black/10" aria-label="Durdur">
-        <Square size={13} />
-      </button>
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Sesli okuma">
+      <div className="inline-flex items-center border-2 border-black bg-hl text-ink">
+        <button type="button" onClick={speech.prev} disabled={speech.index === 0} className={btn} aria-label="Önceki cümle" title="Önceki cümle">
+          <SkipBack size={14} />
+        </button>
+        <button
+          type="button"
+          onClick={speech.state === 'playing' ? speech.pause : speech.resume}
+          className={btn}
+          aria-label={speech.state === 'playing' ? 'Duraklat' : 'Devam et'}
+        >
+          {speech.state === 'playing' ? <Pause size={15} /> : <Play size={15} />}
+        </button>
+        <button type="button" onClick={speech.next} className={btn} aria-label="Sonraki cümle" title="Sonraki cümle">
+          <SkipForward size={14} />
+        </button>
+        <span className="relative w-16 h-9 inline-flex items-center justify-center text-[11px] font-bold tabular border-x border-black/20" aria-live="off">
+          {speech.index + 1}/{speech.total}
+          <span className="absolute left-0 bottom-0 h-[3px] bg-black/70" style={{ width: `${Math.round(speech.progress * 100)}%` }} aria-hidden="true" />
+        </span>
+        <button
+          type="button"
+          onClick={() => speech.setRate(nextRate)}
+          className={`${btn} !w-12 text-[11px] font-bold tabular`}
+          aria-label={`Okuma hızı ${speech.rate} kat, değiştir`}
+          title="Okuma hızı"
+        >
+          {String(speech.rate).replace('.', ',')}×
+        </button>
+        <button type="button" onClick={speech.stop} className={btn} aria-label="Durdur">
+          <Square size={13} />
+        </button>
+      </div>
+      {speech.voices.length > 1 && (
+        <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-gray-600 dark:text-gray-400">
+          <span className="kicker !text-[10px]">Ses</span>
+          <select
+            value={speech.voice?.voiceURI || ''}
+            onChange={(e) => speech.setVoice(e.target.value)}
+            className="input !w-auto !min-h-[36px] !py-0 !px-2 text-xs max-w-[200px]"
+          >
+            {speech.voices.map((v) => (
+              <option key={v.voiceURI} value={v.voiceURI}>
+                {voiceLabel(v)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <VoiceTip speech={speech} />
     </div>
   );
 }
@@ -218,7 +277,8 @@ const NewsDetail = () => {
 
   const handleListen = () => {
     const lang = showTranslated ? 'tr-TR' : SPEECH_LANG[article.lang] || 'tr-TR';
-    speech.speak(`${displayTitle}. ${plainText}`, lang);
+    // Bloklar ayrı gider: başlık ve ara başlıklar kendi cümlesi olarak, durakla okunur
+    speech.speak([displayTitle, ...(paragraphs.length ? paragraphs : [plainText])], lang);
   };
 
   return (
