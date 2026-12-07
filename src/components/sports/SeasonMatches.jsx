@@ -5,6 +5,7 @@ import useAsync from '../../hooks/useAsync';
 import { fetchLeagueSeason, seasonLabel } from '../../services/sportsService';
 import { groupSeasonEvents, teamRecord } from '../../utils/seasonMatches';
 
+const ALL = '__all';
 const dayHeading = (t) => new Date(t).toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 /** Varsayılan sekme: bu sezonda sıradaki maçın grubu, geçmiş sezonda son grup (sezon finali) */
@@ -45,7 +46,6 @@ export default function SeasonMatches({ league, season, isCurrent, onPredict, es
   const { status, data, reload } = useAsync((signal) => fetchLeagueSeason(league.id, season, { signal }), `${league.id}:${season}`);
   const events = useMemo(() => data || [], [data]);
   const byStage = !league.domestic;
-  const groups = useMemo(() => groupSeasonEvents(events, byStage), [events, byStage]);
   const teams = useMemo(() => {
     const map = new Map();
     for (const e of events) for (const t of [e.home, e.away]) if (t?.id && !map.has(String(t.id))) map.set(String(t.id), t.name);
@@ -56,13 +56,20 @@ export default function SeasonMatches({ league, season, isCurrent, onPredict, es
   const scope = `${league.id}:${season}`;
   const [picked, setPicked] = useState({ scope, group: null, team: '' });
   const current = picked.scope === scope ? picked : { scope, group: null, team: '' };
-  const groupKey = groups.some((g) => g.key === current.group) ? current.group : defaultGroupKey(groups, isCurrent);
   const teamId = teams.some((t) => t.id === current.team) ? current.team : '';
 
-  const visible = useMemo(() => {
-    if (teamId) return events.filter((e) => String(e.home?.id) === teamId || String(e.away?.id) === teamId);
-    return groups.find((g) => g.key === groupKey)?.events || [];
-  }, [events, groups, groupKey, teamId]);
+  // Takım seçiliyse sekmeler o takımın maçlarından kurulur: ay ay gezilir, "Tüm sezon" ayrıca seçilebilir
+  const scoped = useMemo(
+    () => (teamId ? events.filter((e) => String(e.home?.id) === teamId || String(e.away?.id) === teamId) : events),
+    [events, teamId]
+  );
+  const groups = useMemo(() => groupSeasonEvents(scoped, byStage), [scoped, byStage]);
+  const groupKey =
+    (teamId && current.group === ALL) || groups.some((g) => g.key === current.group) ? current.group : defaultGroupKey(groups, isCurrent);
+  const visible = useMemo(
+    () => (groupKey === ALL ? scoped : groups.find((g) => g.key === groupKey)?.events || []),
+    [scoped, groups, groupKey]
+  );
   const record = useMemo(() => (teamId ? teamRecord(events, teamId) : null), [events, teamId]);
 
   if (status === 'loading') {
@@ -110,8 +117,8 @@ export default function SeasonMatches({ league, season, isCurrent, onPredict, es
         </span>
       </div>
 
-      {record ? (
-        <div className="panel p-4 mb-6 flex flex-wrap items-baseline gap-x-6 gap-y-2" aria-live="polite">
+      {record && (
+        <div className="panel p-4 mb-4 flex flex-wrap items-baseline gap-x-6 gap-y-2" aria-live="polite">
           <span className="font-serif font-extrabold text-xl text-black dark:text-white">{teams.find((t) => t.id === teamId)?.name}</span>
           <span className="cond font-bold text-[15px] tabular text-gray-700 dark:text-gray-300">
             {record.played} maç · {record.won}G {record.drawn}B {record.lost}M · {record.gf}–{record.ga}
@@ -120,22 +127,32 @@ export default function SeasonMatches({ league, season, isCurrent, onPredict, es
             Filtreyi kaldır
           </button>
         </div>
-      ) : (
-        <nav aria-label={byStage ? 'Turlar' : 'Aylar'} className="flex gap-2 overflow-x-auto no-scrollbar pb-2 mb-6">
-          {groups.map((g) => (
-            <button
-              key={g.key}
-              type="button"
-              onClick={() => setPicked({ scope, group: g.key, team: '' })}
-              aria-pressed={g.key === groupKey}
-              className={`chip !text-[12px] ${g.key === groupKey ? 'active' : ''}`}
-            >
-              {g.label}
-              <span className="opacity-60 font-mono">{g.events.length}</span>
-            </button>
-          ))}
-        </nav>
       )}
+      <nav aria-label={byStage ? 'Turlar' : 'Aylar'} className="flex gap-2 overflow-x-auto no-scrollbar sm:flex-wrap sm:overflow-visible pb-2 mb-6">
+        {teamId && (
+          <button
+            type="button"
+            onClick={() => setPicked({ scope, group: ALL, team: teamId })}
+            aria-pressed={groupKey === ALL}
+            className={`chip !text-[12px] ${groupKey === ALL ? 'active' : ''}`}
+          >
+            Tüm sezon
+            <span className="opacity-60 font-mono">{scoped.length}</span>
+          </button>
+        )}
+        {groups.map((g) => (
+          <button
+            key={g.key}
+            type="button"
+            onClick={() => setPicked({ scope, group: g.key, team: teamId })}
+            aria-pressed={g.key === groupKey}
+            className={`chip !text-[12px] ${g.key === groupKey ? 'active' : ''}`}
+          >
+            {g.label}
+            <span className="opacity-60 font-mono">{g.events.length}</span>
+          </button>
+        ))}
+      </nav>
 
       <DayList events={visible} onPredict={onPredict} estimate={estimate} />
     </div>

@@ -42,8 +42,16 @@ export function TeamLogo({ src, name, size = 28, className = '' }) {
   );
 }
 
-export function PlayerAvatar({ src, name, size = 36 }) {
+/** fallbackLogo: fotoğraf yoksa baş harfler yerine takım logosu (tablolarda daha okunur) */
+export function PlayerAvatar({ src, name, size = 36, fallbackLogo }) {
   const [failed, setFailed] = useState(false);
+  if ((!src || failed) && fallbackLogo) {
+    return (
+      <span className="inline-flex items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800 shrink-0" style={{ width: size, height: size }} aria-hidden="true">
+        <TeamLogo src={fallbackLogo} name={name} size={Math.round(size * 0.62)} />
+      </span>
+    );
+  }
   const initials = (name || '?')
     .split(' ')
     .map((p) => p[0])

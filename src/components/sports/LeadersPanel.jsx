@@ -5,11 +5,11 @@ import useAsync from '../../hooks/useAsync';
 import { fetchKeepers, fetchLeaders, headshotUrl, totalLeagueGames } from '../../services/sportsService';
 import { goldenBootOdds, projectPlayer } from '../../utils/seasonSimulator';
 import { kingOdds, projectKeeperWithModel, projectPlayerWithModel, teamRemainingGoals } from '../../utils/playerModel';
-import { LoadError, MiniBar, PlayerAvatar, SkeletonRows, TeamLink, pct, playerHref } from './ui';
+import { LoadError, MiniBar, PlayerAvatar, SkeletonRows, pct, playerHref } from './ui';
 
 const TABS = [
-  { key: 'goals', label: 'Gol Krallığı' },
-  { key: 'assists', label: 'Asist Krallığı' },
+  { key: 'goals', label: 'Gol krallığı', unit: 'gol' },
+  { key: 'assists', label: 'Asist krallığı', unit: 'asist' },
   { key: 'keepers', label: 'Kaleciler' },
 ];
 
@@ -26,8 +26,10 @@ function ranks(list, key) {
   });
 }
 
-function ScorersTable({ leagueId, list, statKey, rows, total, ratings }) {
-  const [showAll, setShowAll] = useState(false);
+const th = 'py-2 px-1 text-[10px] font-bold uppercase tracking-wider text-gray-600 dark:text-gray-400 leading-tight align-bottom';
+
+/** Sıralama + sezon sonu tahmini + krallık olasılığı: lider kartı ve tablo aynı hesabı kullanır */
+function useRace(list, statKey, rows, total, ratings) {
   const teamInfo = useCallback(
     (id) => {
       const r = rows.find((x) => String(x.teamId) === String(id));
@@ -37,11 +39,69 @@ function ScorersTable({ leagueId, list, statKey, rows, total, ratings }) {
     },
     [rows, total, ratings]
   );
-  const sorted = useMemo(() => [...list].sort((a, b) => b[statKey] - a[statKey] || a.appearances - b.appearances), [list, statKey]);
+  const sorted = useMemo(() => [...(list || [])].sort((a, b) => b[statKey] - a[statKey] || a.appearances - b.appearances), [list, statKey]);
   const odds = useMemo(() => {
-    if (!rows.length) return {};
+    if (!rows.length || !sorted.length) return {};
     return ratings ? kingOdds(sorted, teamInfo, { key: statKey }) : goldenBootOdds(sorted, teamInfo, { key: statKey });
   }, [sorted, teamInfo, statKey, rows.length, ratings]);
+  return { sorted, odds, teamInfo };
+}
+
+/** Lider(ler) ve krallık favorisi. Eşitlikte "ortak lider" yazar. */
+function LeaderCard({ leagueId, race, statKey, unit }) {
+  const { sorted, odds } = race;
+  if (!sorted.length) return null;
+  const top = sorted[0][statKey];
+  const leaders = sorted.filter((p) => p[statKey] === top);
+  const favorite = Object.keys(odds).length ? [...sorted].sort((a, b) => (odds[b.id] || 0) - (odds[a.id] || 0))[0] : null;
+  const main = leaders[0];
+  const title = statKey === 'goals' ? 'Gol krallığı' : 'Asist krallığı';
+
+  return (
+    <div className="mb-6 border-2 border-black dark:border-white p-4 sm:p-5 grid sm:grid-cols-[minmax(0,1fr)_auto] gap-4 items-center">
+      <div className="flex items-center gap-4 min-w-0">
+        <PlayerAvatar src={headshotUrl(main.id)} name={main.name} size={60} fallbackLogo={main.team?.logo} />
+        <div className="min-w-0">
+          <span className="flex items-center gap-1.5 kicker !text-[11px] text-gray-600 dark:text-gray-400">
+            <Crown size={12} /> {title} · {leaders.length > 1 ? `${leaders.length} oyuncu ortak lider` : 'lider'}
+          </span>
+          <span className="block font-serif font-black text-2xl leading-tight text-black dark:text-white">
+            {leaders.slice(0, 3).map((p, i) => (
+              <span key={p.id}>
+                {i > 0 && <span className="text-gray-400 font-normal"> · </span>}
+                <Link to={playerHref(leagueId, p.id)} className="hover:underline underline-offset-4">
+                  {p.name}
+                </Link>
+              </span>
+            ))}
+            {leaders.length > 3 && <span className="text-gray-500 text-lg font-normal"> +{leaders.length - 3}</span>}
+          </span>
+          <span className="text-xs text-gray-600 dark:text-gray-400">{leaders.map((p) => p.team?.name).filter((v, i, a) => a.indexOf(v) === i).join(', ')}</span>
+        </div>
+      </div>
+      <div className="flex sm:flex-col items-baseline sm:items-end gap-x-4 gap-y-1">
+        <span className="cond font-extrabold text-[44px] leading-none tabular text-black dark:text-white">
+          {top} <span className="text-base font-bold">{unit}</span>
+        </span>
+        {favorite && odds[favorite.id] > 0 && (
+          <span className="text-xs text-gray-600 dark:text-gray-400 sm:text-right">
+            Krallık favorisi: <strong className="text-black dark:text-white">{favorite.name}</strong> {pct(odds[favorite.id])}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ChanceCell({ value }) {
+  // %1'in altı pratikte şanssız: çubuk yerine soluk yazı
+  if (!value || value < 0.01) return <span className="block text-right font-mono text-[11px] text-gray-400">{value > 0 ? '<%1' : '—'}</span>;
+  return <MiniBar value={value} />;
+}
+
+function ScorersTable({ leagueId, race, statKey, ratings }) {
+  const [showAll, setShowAll] = useState(false);
+  const { sorted, odds, teamInfo } = race;
   const rankList = ranks(sorted, statKey);
   const visible = showAll ? sorted : sorted.slice(0, 20);
   const label = statKey === 'goals' ? 'Gol' : 'Asist';
@@ -51,14 +111,18 @@ function ScorersTable({ leagueId, list, statKey, rows, total, ratings }) {
       <div className="overflow-x-auto -mx-2">
         <table className="w-full text-sm text-black dark:text-white tabular">
           <thead>
-            <tr className="text-[10px] uppercase tracking-widest text-gray-500 border-b border-gray-200 dark:border-dark-border">
-              <th className="text-left py-2 pl-2 w-8">#</th>
-              <th className="text-left py-2">Oyuncu</th>
-              <th className="py-2 w-10" title="Maç">M</th>
-              <th className="py-2 w-12" title={label}>{statKey === 'goals' ? 'G' : 'A'}</th>
-              <th className="py-2 w-14 hidden sm:table-cell" title="Maç başı">/Maç</th>
-              <th className="py-2 w-28 hidden md:table-cell" title="Sezon sonu tahmini (%80 aralık)">Tahmin</th>
-              <th className="py-2 pr-2 w-24 text-right" title={`${label} krallığı olasılığı`}>Krallık</th>
+            <tr className="border-b-2 border-black dark:border-gray-200">
+              <th className={`${th} text-left pl-2 w-8`}>#</th>
+              <th className={`${th} text-left`}>Oyuncu</th>
+              <th className={`${th} w-12 text-center`}>Maç</th>
+              <th className={`${th} w-12 text-center`}>{label}</th>
+              <th className={`${th} w-16 text-center hidden sm:table-cell`}>Maç başı</th>
+              <th className={`${th} w-24 text-center hidden md:table-cell`} title="Bugünkü temposu ve takımının kalan maçlarına göre sezonu bitirmesi beklenen sayı; altındaki aralık %80 olasılıklı">
+                Sezon sonu tahmini
+              </th>
+              <th className={`${th} w-24 text-right pr-2`} title={`${label} krallığını kazanma olasılığı`}>
+                Krallık şansı
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -68,30 +132,28 @@ function ScorersTable({ leagueId, list, statKey, rows, total, ratings }) {
               const projValue = statKey === 'goals' ? proj.projGoals : proj.projAssists;
               const range = statKey === 'goals' ? proj.goalsRange : proj.assistsRange;
               return (
-                <tr key={p.id} className="border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-900">
-                  <td className="py-2 pl-2 font-bold">{rankList[i]}</td>
-                  <td className="py-2">
+                <tr key={p.id} className="border-b border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-900">
+                  <td className="py-2.5 pl-2 font-bold text-gray-500">{rankList[i]}</td>
+                  <td className="py-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <PlayerAvatar src={headshotUrl(p.id)} name={p.name} size={32} />
+                      <PlayerAvatar src={headshotUrl(p.id)} name={p.name} size={30} fallbackLogo={p.team?.logo} />
                       <div className="min-w-0">
                         <Link to={playerHref(leagueId, p.id)} className="block font-semibold truncate hover:underline underline-offset-2">
                           {p.name}
                         </Link>
-                        <TeamLink leagueId={leagueId} team={p.team} size={13} className="text-[11px] text-gray-500" />
+                        <span className="block text-[11px] text-gray-500 truncate">{p.team?.name}</span>
                       </div>
                     </div>
                   </td>
-                  <td className="text-center">{p.appearances}</td>
+                  <td className="text-center text-gray-600 dark:text-gray-400">{p.appearances}</td>
                   <td className="text-center font-black text-base">{p[statKey]}</td>
                   <td className="text-center hidden sm:table-cell text-gray-600 dark:text-gray-400">{p.appearances ? (p[statKey] / p.appearances).toFixed(2) : '—'}</td>
-                  <td className="text-center hidden md:table-cell">
-                    <span className="font-bold">{projValue.toFixed(1)}</span>
-                    <span className="block text-[10px] text-gray-500">
-                      {range[0]}–{range[1]}
-                    </span>
+                  <td className="text-center hidden md:table-cell" title={`%80 olasılıkla ${range[0]} ile ${range[1]} arası`}>
+                    <span className="font-bold">≈{Math.round(projValue)}</span>
+                    <span className="text-[11px] text-gray-500"> ({range[0]}–{range[1]})</span>
                   </td>
                   <td className="pr-2">
-                    <MiniBar value={odds[p.id] || 0} />
+                    <ChanceCell value={odds[p.id] || 0} />
                   </td>
                 </tr>
               );
@@ -114,15 +176,19 @@ function KeepersTable({ leagueId, keepers, rows, total, ratings }) {
     <div className="overflow-x-auto -mx-2">
       <table className="w-full text-sm text-black dark:text-white tabular">
         <thead>
-          <tr className="text-[10px] uppercase tracking-widest text-gray-500 border-b border-gray-200 dark:border-dark-border">
-            <th className="text-left py-2 pl-2 w-8">#</th>
-            <th className="text-left py-2">Kaleci</th>
-            <th className="py-2 w-10" title="Maç">M</th>
-            <th className="py-2 w-12" title="Kurtarış">KUR</th>
-            <th className="py-2 w-12 hidden sm:table-cell" title="Yenilen gol">YG</th>
-            <th className="py-2 w-14" title="Kurtarış yüzdesi">KUR%</th>
-            <th className="py-2 w-12" title="Gol yemediği maç">GYM</th>
-            <th className="py-2 pr-2 w-20 text-right hidden md:table-cell" title="Sezon sonu gol yemediği maç tahmini">Tahmin</th>
+          <tr className="border-b-2 border-black dark:border-gray-200">
+            <th className={`${th} text-left pl-2 w-8`}>#</th>
+            <th className={`${th} text-left`}>Kaleci</th>
+            <th className={`${th} w-12 text-center`}>Maç</th>
+            <th className={`${th} w-16 text-center`}>Kurtarış</th>
+            <th className={`${th} w-16 text-center hidden sm:table-cell`}>Yenilen gol</th>
+            <th className={`${th} w-16 text-center`} title="Kurtarış / (kurtarış + yenilen gol)">
+              Kurtarış oranı
+            </th>
+            <th className={`${th} w-20 text-center`}>Gol yemediği maç</th>
+            <th className={`${th} w-20 text-right pr-2 hidden md:table-cell`} title="Sezon sonunda beklenen gol yemediği maç sayısı">
+              Sezon sonu tahmini
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -136,25 +202,25 @@ function KeepersTable({ leagueId, keepers, rows, total, ratings }) {
                 ? projectKeeperWithModel(k, { ratings, teamId: row.teamId, teamRow: row, remaining }).projCleanSheets
                 : k.cleanSheets + csRate * remaining * availability;
             return (
-              <tr key={k.id} className="border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-900">
-                <td className="py-2 pl-2 font-bold">{i + 1}</td>
-                <td className="py-2">
+              <tr key={k.id} className="border-b border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-900">
+                <td className="py-2.5 pl-2 font-bold text-gray-500">{i + 1}</td>
+                <td className="py-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <PlayerAvatar src={headshotUrl(k.id)} name={k.name} size={32} />
+                    <PlayerAvatar src={headshotUrl(k.id)} name={k.name} size={30} fallbackLogo={row?.logo} />
                     <div className="min-w-0">
                       <Link to={playerHref(leagueId, k.id)} className="block font-semibold truncate hover:underline underline-offset-2">
                         {k.name}
                       </Link>
-                      {row && <TeamLink leagueId={leagueId} team={{ id: row.teamId, name: row.name, logo: row.logo }} size={13} className="text-[11px] text-gray-500" />}
+                      {row && <span className="block text-[11px] text-gray-500 truncate">{row.name}</span>}
                     </div>
                   </div>
                 </td>
-                <td className="text-center">{k.appearances}</td>
+                <td className="text-center text-gray-600 dark:text-gray-400">{k.appearances}</td>
                 <td className="text-center font-black text-base">{k.saves}</td>
                 <td className="text-center hidden sm:table-cell">{k.goalsConceded}</td>
                 <td className="text-center">{pct(k.savePct)}</td>
                 <td className="text-center font-bold">{k.cleanSheets}</td>
-                <td className="text-right pr-2 hidden md:table-cell font-mono">{projCs.toFixed(1)}</td>
+                <td className="text-right pr-2 hidden md:table-cell">≈{Math.round(projCs)}</td>
               </tr>
             );
           })}
@@ -170,35 +236,13 @@ export default function LeadersPanel({ leagueId, rows, model }) {
   const leaders = useAsync((signal) => fetchLeaders(leagueId, { signal }), leagueId);
   const keepers = useAsync((signal) => fetchKeepers(leagueId, { signal, limit: 12 }), `${leagueId}:keepers`, { enabled: tab === 'keepers' });
   const total = totalLeagueGames(leagueId, rows.length);
-
-  const top = useMemo(
-    () => [...(leaders.data?.goals || [])].sort((a, b) => b.goals - a.goals || a.appearances - b.appearances)[0],
-    [leaders.data]
-  );
+  const statKey = tab === 'assists' ? 'assists' : 'goals';
+  const race = useRace(statKey === 'goals' ? leaders.data?.goals : leaders.data?.assists, statKey, rows, total, ratings);
+  const current = TABS.find((t) => t.key === tab);
 
   return (
     <div>
-      {top && (
-        <Link
-          to={playerHref(leagueId, top.id)}
-          className="group mb-6 flex items-center gap-4 border-2 border-black dark:border-white p-4 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition-colors"
-        >
-          <PlayerAvatar src={headshotUrl(top.id)} name={top.name} size={64} />
-          <div className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-gray-500 group-hover:text-gray-300 dark:group-hover:text-gray-600">
-              <Crown size={12} /> Gol krallığı lideri
-            </span>
-            <span className="block font-serif font-black text-2xl truncate">{top.name}</span>
-            <span className="text-xs">{top.team.name}</span>
-          </div>
-          <div className="text-right">
-            <span className="block font-serif font-black text-4xl tabular">{top.goals}</span>
-            <span className="text-[10px] uppercase tracking-widest">gol · {top.appearances} maç</span>
-          </div>
-        </Link>
-      )}
-
-      <div className="flex gap-1 mb-4 border-b border-gray-200 dark:border-dark-border" role="tablist">
+      <div className="flex border-[1.5px] border-black dark:border-gray-200 w-fit mb-6" role="tablist" aria-label="İstatistik türü">
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -206,7 +250,9 @@ export default function LeadersPanel({ leagueId, rows, model }) {
             role="tab"
             aria-selected={tab === t.key}
             onClick={() => setTab(t.key)}
-            className={`filter-btn ${tab === t.key ? 'active' : ''}`}
+            className={`min-h-[40px] px-4 text-xs font-bold uppercase tracking-wider transition-colors ${
+              tab === t.key ? 'bg-black text-white dark:bg-white dark:text-black' : 'text-gray-700 dark:text-gray-300 hover:text-black dark:hover:text-white'
+            }`}
           >
             {t.label}
           </button>
@@ -219,14 +265,10 @@ export default function LeadersPanel({ leagueId, rows, model }) {
         ) : leaders.status === 'error' || !leaders.data ? (
           <LoadError onRetry={leaders.reload} message="Oyuncu istatistikleri şu an alınamadı." />
         ) : (
-          <ScorersTable
-            leagueId={leagueId}
-            list={tab === 'goals' ? leaders.data.goals : leaders.data.assists}
-            statKey={tab}
-            rows={rows}
-            total={total}
-            ratings={ratings}
-          />
+          <>
+            <LeaderCard leagueId={leagueId} race={race} statKey={statKey} unit={current.unit} />
+            <ScorersTable leagueId={leagueId} race={race} statKey={statKey} ratings={ratings} />
+          </>
         ))}
 
       {tab === 'keepers' &&
@@ -238,12 +280,27 @@ export default function LeadersPanel({ leagueId, rows, model }) {
           <KeepersTable leagueId={leagueId} keepers={keepers.data} rows={rows} total={total} ratings={ratings} />
         ))}
 
-      <p className="mt-4 text-[10px] text-gray-500 leading-relaxed">
-        {ratings
-          ? 'Tahmin: oyuncunun takım gollerindeki payı (Gamma-Poisson ile küçültülerek) × takımın kalan maçlarda modelden beklenen golleri × forma şansı. Krallık olasılığı ilk 15 aday için, paydaki belirsizlik de örneklenerek 5.000 simülasyonla hesaplanır.'
-          : 'Tahmin: oyuncunun maç başı katkısı (az maçta ortalamaya doğru küçültülerek), takımın kalan maç sayısı ve forma şansı. Krallık olasılığı ilk 15 aday için 5.000 Poisson simülasyonuyla hesaplanır.'}{' '}
-        KUR% = kurtarış / (kurtarış + yenilen gol). Veri: ESPN.
-      </p>
+      <div className="mt-5 text-xs text-gray-600 dark:text-gray-400 leading-relaxed space-y-1">
+        {tab === 'keepers' ? (
+          <p>
+            <strong>Kurtarış oranı:</strong> kaleye gelen isabetli şutların yüzde kaçını kurtardığı. <strong>Sezon sonu tahmini:</strong> sezonu kaç maçta gol yemeden bitirmesinin beklendiği.
+          </p>
+        ) : (
+          <p>
+            <strong>Sezon sonu tahmini:</strong> oyuncunun bugünkü temposu ve takımının kalan maçlarına göre sezonu kaç {current.unit}le bitirmesinin beklendiği; parantez içi %80 olasılıklı aralık.{' '}
+            <strong>Krallık şansı:</strong> kalan maçlar 5.000 kez simüle edilerek bulunan, krallığı kazanma olasılığı.
+          </p>
+        )}
+        <details className="text-[11px] text-gray-500">
+          <summary className="cursor-pointer select-none hover:text-black dark:hover:text-white">Nasıl hesaplanıyor?</summary>
+          <p className="mt-1">
+            {ratings
+              ? 'Oyuncunun takım gollerindeki payı (az maçta lig ortalamasına doğru küçültülerek, Gamma-Poisson) × takımın kalan maçlarda modelden beklenen golleri × forma şansı. Krallık olasılığı ilk 15 aday için, paydaki belirsizlik de örneklenerek 5.000 simülasyonla hesaplanır.'
+              : 'Oyuncunun maç başı katkısı (az maçta ortalamaya doğru küçültülerek), takımın kalan maç sayısı ve forma şansı. Krallık olasılığı ilk 15 aday için 5.000 Poisson simülasyonuyla hesaplanır.'}{' '}
+            Veri: ESPN.
+          </p>
+        </details>
+      </div>
     </div>
   );
 }
