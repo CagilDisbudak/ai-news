@@ -8,17 +8,19 @@ import StandingsTable from '../components/sports/StandingsTable';
 import Predictor from '../components/sports/Predictor';
 import LeadersPanel from '../components/sports/LeadersPanel';
 import SeasonProjection from '../components/sports/SeasonProjection';
+import SeasonMatches from '../components/sports/SeasonMatches';
 import { LoadError, matchHref, teamHref } from '../components/sports/ui';
 import { useNews } from '../context/NewsContext';
 import useAsync from '../hooks/useAsync';
 import useLeagueModel from '../hooks/useLeagueModel';
 import useDocumentTitle from '../hooks/useDocumentTitle';
-import { fetchScoreboard, fetchStandings, LEAGUES } from '../services/sportsService';
+import { fetchScoreboard, fetchStandings, LEAGUES, seasonLabel, seasonOptions } from '../services/sportsService';
 import { expectedGoalsFromRatings } from '../utils/ratingModel';
 import { predictMatch } from '../utils/matchPredictor';
 import { liveProbabilities, parseMinute } from '../utils/liveModel';
 
-const DAY_OFFSETS = [-2, -1, 0, 1, 2];
+// Gün şeridi seçili günün etrafında kayar: geçmişe/geleceğe sınırsız gidilebilir
+const stripAround = (center) => [-2, -1, 0, 1, 2].map((d) => center + d);
 const TABS = [
   { key: 'maclar', label: 'Maçlar', icon: CalendarDays },
   { key: 'puan', label: 'Puan Durumu', icon: ListOrdered },
@@ -32,7 +34,10 @@ const dayLabel = (offset) => {
   if (offset === 1) return 'Yarın';
   const d = new Date();
   d.setDate(d.getDate() + offset);
-  return d.toLocaleDateString('tr-TR', { weekday: 'short', day: 'numeric' });
+  // Bir haftadan uzak günlerde ay da yazılır ("12 Eyl")
+  return Math.abs(offset) < 7
+    ? d.toLocaleDateString('tr-TR', { weekday: 'short', day: 'numeric' })
+    : d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
 };
 const dateForOffset = (offset) => {
   const d = new Date();
@@ -84,11 +89,11 @@ function Matches({ league, onPredict, estimate, onLive, onEvents }) {
   return (
     <section aria-label="Maçlar">
       <div className="flex items-center justify-between gap-2 mb-4 border-b-2 border-black dark:border-white pb-2">
-        <button type="button" onClick={() => setDayOffset((d) => Math.max(DAY_OFFSETS[0], d - 1))} disabled={dayOffset === DAY_OFFSETS[0]} className="icon-btn" aria-label="Önceki gün">
+        <button type="button" onClick={() => setDayOffset((d) => d - 1)} className="icon-btn" aria-label="Önceki gün">
           <ChevronLeft size={18} />
         </button>
         <div className="flex gap-1 overflow-x-auto no-scrollbar">
-          {DAY_OFFSETS.map((o) => (
+          {stripAround(dayOffset).map((o) => (
             <button
               key={o}
               type="button"
@@ -104,8 +109,7 @@ function Matches({ league, onPredict, estimate, onLive, onEvents }) {
         </div>
         <button
           type="button"
-          onClick={() => setDayOffset((d) => Math.min(DAY_OFFSETS[DAY_OFFSETS.length - 1], d + 1))}
-          disabled={dayOffset === DAY_OFFSETS[DAY_OFFSETS.length - 1]}
+          onClick={() => setDayOffset((d) => d + 1)}
           className="icon-btn"
           aria-label="Sonraki gün"
         >
@@ -116,6 +120,11 @@ function Matches({ league, onPredict, estimate, onLive, onEvents }) {
       <div className="flex items-center justify-between mb-4 text-[11px] font-mono text-gray-500">
         <span className="flex items-center gap-1.5 font-bold uppercase tracking-widest text-black dark:text-white">
           <Trophy size={13} /> {league.name}
+          {Math.abs(dayOffset) > 2 && (
+            <button type="button" onClick={() => setDayOffset(0)} className="ml-2 underline underline-offset-4 normal-case tracking-normal font-semibold text-gray-600 dark:text-gray-400 hover:text-black dark:hover:text-white">
+              Bugüne dön
+            </button>
+          )}
         </span>
         <button type="button" onClick={() => setReload((r) => r + 1)} className="flex items-center gap-1 hover:text-black dark:hover:text-white">
           <RefreshCw size={11} className={scores.status === 'loading' ? 'animate-spin' : ''} />
@@ -247,6 +256,13 @@ const Sports = () => {
   const leagueId = LEAGUES.some((l) => l.id === searchParams.get('lig')) ? searchParams.get('lig') : LEAGUES[0].id;
   const tab = TABS.some((t) => t.key === searchParams.get('sekme')) ? searchParams.get('sekme') : 'maclar';
   const league = LEAGUES.find((l) => l.id === leagueId);
+  const seasons = useMemo(() => seasonOptions(leagueId), [leagueId]);
+  const currentSeason = seasons[0].year;
+  const seasonParam = Number(searchParams.get('sezon'));
+  const season = seasons.some((s) => s.year === seasonParam) ? seasonParam : currentSeason;
+  const isCurrentSeason = season === currentSeason;
+  // Geçmiş sezonda gün şeridi anlamsız: her zaman sezon fikstürü
+  const matchView = !isCurrentSeason || searchParams.get('gorunum') === 'sezon' ? 'sezon' : 'gunluk';
   const [preset, setPreset] = useState(null);
   const [liveEvents, setLiveEvents] = useState([]);
   const handleEvents = useCallback((events) => setLiveEvents(events.filter((e) => e.state === 'in')), []);
@@ -254,6 +270,11 @@ const Sports = () => {
   const { items } = useNews();
 
   const standings = useAsync((signal) => fetchStandings(leagueId, { signal }), leagueId);
+  // Puan Durumu sekmesinde seçilen geçmiş sezonun tablosu (bu sezon: yukarıdaki canlı tablo)
+  const pastStandings = useAsync((signal) => fetchStandings(leagueId, { signal, season }), `${leagueId}:${season}`, {
+    enabled: tab === 'puan' && !isCurrentSeason,
+  });
+  const shownStandings = isCurrentSeason ? standings : pastStandings;
   const rows = useMemo(() => standings.data?.rows || [], [standings.data]);
   const teams = useMemo(() => rows.map((r) => ({ id: r.teamId, name: r.name })).sort((a, b) => a.name.localeCompare(b.name, 'tr')), [rows]);
   // Model ek istek gerektirir: Maçlar sekmesinde yalnızca tahmin istenince yüklenir
@@ -273,17 +294,21 @@ const Sports = () => {
   );
   const sportsNews = useMemo(() => items.filter((i) => i.category === 'spor').slice(0, 5), [items]);
 
-  const setParam = (key, value, defaultValue) => {
+  // Birden çok parametre tek gezinmede değişmeli: art arda setSearchParams çağrıları birbirini ezer
+  const setParams = (updates) => {
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        if (value === defaultValue) next.delete(key);
-        else next.set(key, value);
+        for (const [key, value, defaultValue] of updates) {
+          if (value === defaultValue) next.delete(key);
+          else next.set(key, value);
+        }
         return next;
       },
       { replace: true }
     );
   };
+  const setParam = (key, value, defaultValue) => setParams([[key, value, defaultValue]]);
 
   const selectLeague = (id) => {
     setParam('lig', id, LEAGUES[0].id);
@@ -292,6 +317,27 @@ const Sports = () => {
     setLiveEvents([]);
   };
 
+  const seasonPicker = (
+    <div className="flex items-center gap-2">
+      <label htmlFor="season-select" className="kicker !text-[11px] text-gray-600 dark:text-gray-400">
+        Sezon
+      </label>
+      <select
+        id="season-select"
+        value={season}
+        onChange={(e) => setParam('sezon', String(e.target.value), String(currentSeason))}
+        className="input !w-auto !min-h-[38px] !py-0 text-sm font-bold tabular"
+      >
+        {seasons.map((s) => (
+          <option key={s.year} value={s.year}>
+            {s.label}
+            {s.year === currentSeason ? ' (bu sezon)' : ''}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+
   const handlePredict = (match) => {
     setPreset({ home: match.home, away: match.away, nonce: Date.now() });
     predictorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -299,7 +345,7 @@ const Sports = () => {
 
   return (
     <>
-      {tab === 'maclar' && <LiveBand events={liveEvents} estimate={estimate} leagueName={league.name} />}
+      {tab === 'maclar' && isCurrentSeason && <LiveBand events={liveEvents} estimate={estimate} leagueName={league.name} />}
       <div className="wrap py-10 md:py-12">
       <PageHeader title="Spor Merkezi" subtitle="Canlı skorlar, puan durumu, oyuncu istatistikleri ve veriye dayalı tahminler." />
 
@@ -332,7 +378,38 @@ const Sports = () => {
         <div className="lg:col-span-2 min-w-0">
           {tab === 'maclar' && (
             <>
-              <Matches league={league} onPredict={handlePredict} estimate={estimate} onLive={() => setModelWanted(true)} onEvents={handleEvents} />
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+                <div className="flex border-[1.5px] border-black dark:border-gray-200" role="group" aria-label="Maç görünümü">
+                  {[
+                    { key: 'gunluk', label: 'Günlük' },
+                    { key: 'sezon', label: 'Sezon fikstürü' },
+                  ].map((v) => (
+                    <button
+                      key={v.key}
+                      type="button"
+                      onClick={() =>
+                        setParams([
+                          ['gorunum', v.key, 'gunluk'],
+                          // Günlük görünüm yalnızca bu sezon için: geçmiş sezondan dönerken sezonu sıfırla
+                          ...(v.key === 'gunluk' ? [['sezon', String(currentSeason), String(currentSeason)]] : []),
+                        ])
+                      }
+                      aria-pressed={matchView === v.key}
+                      className={`min-h-[38px] px-3 text-xs font-bold uppercase tracking-wider transition-colors ${
+                        matchView === v.key ? 'bg-black text-white dark:bg-white dark:text-black' : 'text-gray-700 dark:text-gray-300 hover:text-black dark:hover:text-white'
+                      }`}
+                    >
+                      {v.label}
+                    </button>
+                  ))}
+                </div>
+                {matchView === 'sezon' && seasonPicker}
+              </div>
+              {matchView === 'gunluk' ? (
+                <Matches league={league} onPredict={handlePredict} estimate={estimate} onLive={() => setModelWanted(true)} onEvents={handleEvents} />
+              ) : (
+                <SeasonMatches league={league} season={season} isCurrent={isCurrentSeason} onPredict={handlePredict} estimate={isCurrentSeason ? estimate : undefined} />
+              )}
               {sportsNews.length > 0 && (
                 <section className="mt-12" aria-labelledby="sports-news">
                   <h2 id="sports-news" className="font-serif font-extrabold text-[28px] tracking-[-0.02em] text-black dark:text-white border-b-2 border-black dark:border-gray-200 pb-2 mb-1">
@@ -348,8 +425,24 @@ const Sports = () => {
 
           {tab === 'puan' && (
             <section className="panel p-5" aria-label="Puan durumu">
-              <h2 className="panel-title mb-4">{standings.data?.name || `${league.name} Puan Durumu`}</h2>
-              <StandingsTable leagueId={leagueId} standings={standings.data} status={standings.status} full onRetry={standings.reload} />
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <h2 className="panel-title">
+                  {isCurrentSeason ? standings.data?.name || `${league.name} Puan Durumu` : `${league.name} ${seasonLabel(season)} · Sezon sonu`}
+                </h2>
+                {seasonPicker}
+              </div>
+              {shownStandings.status === 'ready' && shownStandings.data?.groups?.length > 1 ? (
+                <div className="space-y-8">
+                  {shownStandings.data.groups.map((g) => (
+                    <div key={g.name}>
+                      <h3 className="kicker !text-[12px] text-black dark:text-white mb-2">{g.name.replace(/^Group /, 'Grup ')}</h3>
+                      <StandingsTable leagueId={leagueId} standings={g} status="ready" full />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <StandingsTable leagueId={leagueId} standings={shownStandings.data} status={shownStandings.status === 'idle' ? 'loading' : shownStandings.status} full onRetry={shownStandings.reload} />
+              )}
             </section>
           )}
 

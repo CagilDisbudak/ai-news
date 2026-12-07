@@ -6,7 +6,7 @@ import { fetchJSON, fetchViaProxy } from './http';
 
 const RSS2JSON = 'https://api.rss2json.com/v1/api.json?rss_url=';
 // Haber işleme mantığı (etiket, duygu, görsel) değiştiğinde artırın: eski önbellek yok sayılır
-const NORMALIZER_VERSION = 6;
+const NORMALIZER_VERSION = 8;
 const CACHE_KEY = `ai-news:news-cache:v${NORMALIZER_VERSION}`;
 export const NEWS_FRESH_MS = 8 * 60 * 1000; // bu süreden yeni önbellek tekrar indirilmez
 const CACHE_MAX_AGE = 3 * 24 * 60 * 60 * 1000;

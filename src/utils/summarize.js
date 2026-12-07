@@ -1,4 +1,4 @@
-import { normalizeTr, splitSentences } from './text';
+import { escapeRegExp, normalizeTr, splitSentences } from './text';
 
 // Türkçe + İngilizce durak kelimeleri (anlam taşımayan sık kelimeler)
 export const STOPWORDS = new Set(
@@ -119,7 +119,9 @@ export function trendingTopics(items, limit = 8) {
 
   for (const item of items) {
     const seen = new Set();
-    let title = item.title;
+    // Kaynağın kendi adı ve alan adları konu değildir ("… | OTOPARK.com" -> "OTOPARK", "com")
+    let title = item.title.replace(/\b[\p{L}\d-]+\.(?:com|net|org|tv)(?:\.tr)?\b/giu, ' | ');
+    if (item.sourceName) title = title.replace(new RegExp(escapeRegExp(item.sourceName), 'gi'), ' | ');
     // Küçük harfle yazılsa da tek kavram olan ifadeler
     for (const phrase of PHRASES) {
       if (phrase.re.test(title)) {
