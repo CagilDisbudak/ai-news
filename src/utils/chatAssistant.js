@@ -210,6 +210,7 @@ const CATEGORY_ALIASES = {
   spor: ['spor', 'futbol'],
   bilim: ['bilim', 'uzay', 'nasa'],
   kripto: ['kripto', 'coin'],
+  otomotiv: ['otomotiv', 'otomobil', 'araba haber'],
 };
 
 function detectCategory(q) {

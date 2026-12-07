@@ -191,7 +191,11 @@ const Home = () => {
     [setSearchParams]
   );
 
-  const inCategory = useMemo(() => (category === 'all' ? items : items.filter((i) => i.category === category)), [items, category]);
+  // Video sekmesi kategoriden bağımsız tüm videoları gösterir (ör. otomotiv YouTube kanalları)
+  const inCategory = useMemo(
+    () => (category === 'all' ? items : items.filter((i) => i.category === category || (category === 'video' && i.video))),
+    [items, category]
+  );
   const sources = useMemo(() => [...new Set(inCategory.map((i) => i.sourceName))].sort((a, b) => a.localeCompare(b, 'tr')), [inCategory]);
 
   const filtered = useMemo(() => {

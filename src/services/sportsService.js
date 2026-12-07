@@ -40,6 +40,20 @@ const ZONE_TR = {
   'Round of 16': 'Son 16',
   'Knockout round play-offs': 'Play-off Turu',
   Eliminated: 'Elendi',
+  // Geçmiş sezonların notları (eski kupa formatları dahil)
+  'Qualifies for round of 16': 'Son 16',
+  'Qualifies for round of 32': 'Son 32',
+  'Qualifies for knockout round playoffs': 'Play-off Turu',
+  'Knockout phase playoffs - seeded': 'Play-off (seri başı)',
+  'Knockout phase playoffs - unseeded': 'Play-off',
+  'Europa League knockout round playoffs': 'AL Play-off Turu',
+  'Drops into Europa League': 'Avrupa Ligi',
+  'Drops to Europa Conference League knockout round playoffs': 'KL Play-off Turu',
+  'Europa Conference League': 'Konferans Ligi',
+  'Europa Conference League qualifying': 'KL Eleme',
+  'Relegation via playoff': 'Düşme Play-off',
+  'Relegation via playoffs': 'Düşme Play-off',
+  'Relegated via playoff': 'Düşme Play-off',
 };
 export const zoneLabel = (zone) => (zone ? ZONE_TR[zone] || zone : null);
 export const isEuropeZone = (zone) => /champions|europa|conference/i.test(zone || '');
@@ -152,6 +166,9 @@ function mapEvent(event, leagueId) {
     away,
     venue: comp.venue?.fullName || '',
     keyEvents,
+    // ESPN sezon yılı (2025-26 → 2025) ve kupalarda tur ("round-of-16"); ligde sezon adı
+    season: event.season?.year ?? null,
+    stage: event.season?.slug || null,
   };
 }
 
@@ -182,33 +199,48 @@ export const normalizeColor = (c) => {
   return /^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(hex) ? `#${hex}` : null;
 };
 
-export async function fetchStandings(leagueId, { signal } = {}) {
-  const data = await cachedJSON(`${ESPN}/v2/sports/soccer/${leagueId}/standings`, { signal, ttl: 10 * 60_000, timeout: 20_000, retries: 1, proxyFallback: true });
-  const group = data?.children?.[0];
-  const entries = group?.standings?.entries || [];
-  return {
-    name: group?.name || data?.name || '',
-    rows: entries
-      .map((e) => ({
-        teamId: e.team?.id,
-        name: teamName(e.team),
-        fullName: e.team?.displayName,
-        abbr: e.team?.abbreviation,
-        logo: e.team?.logos?.[0]?.href || '',
-        rank: stat(e, 'rank'),
-        played: stat(e, 'gamesPlayed'),
-        won: stat(e, 'wins'),
-        drawn: stat(e, 'ties'),
-        lost: stat(e, 'losses'),
-        gf: stat(e, 'pointsFor'),
-        ga: stat(e, 'pointsAgainst'),
-        gd: stat(e, 'pointDifferential'),
-        points: stat(e, 'points'),
-        zoneColor: normalizeColor(e.note?.color),
-        zone: e.note?.description || null,
-      }))
-      .sort((a, b) => a.rank - b.rank),
-  };
+/**
+ * Puan durumu. `season` verilirse o sezonun sezon sonu tablosu gelir.
+ * Eski kupa sezonlarında (2024 öncesi) 8 grup vardır: hepsi `groups` içinde,
+ * `name`/`rows` geriye dönük uyumluluk için ilk grup.
+ */
+export async function fetchStandings(leagueId, { signal, season } = {}) {
+  const query = season ? `?season=${season}` : '';
+  const past = season && season < seasonWindow(leagueId).year;
+  const data = await cachedJSON(`${ESPN}/v2/sports/soccer/${leagueId}/standings${query}`, {
+    signal,
+    ttl: past ? 6 * 3600_000 : 10 * 60_000,
+    timeout: 20_000,
+    retries: 1,
+    proxyFallback: true,
+  });
+  const groups = (data?.children || []).map((group) => ({ name: group?.name || data?.name || '', rows: mapStandingRows(group?.standings?.entries || []) }));
+  const first = groups[0] || { name: data?.name || '', rows: [] };
+  return { name: first.name, rows: first.rows, groups };
+}
+
+function mapStandingRows(entries) {
+  return entries
+    .map((e) => ({
+      teamId: e.team?.id,
+      name: teamName(e.team),
+      fullName: e.team?.displayName,
+      abbr: e.team?.abbreviation,
+      logo: e.team?.logos?.[0]?.href || '',
+      rank: stat(e, 'rank'),
+      played: stat(e, 'gamesPlayed'),
+      won: stat(e, 'wins'),
+      drawn: stat(e, 'ties'),
+      lost: stat(e, 'losses'),
+      gf: stat(e, 'pointsFor'),
+      ga: stat(e, 'pointsAgainst'),
+      gd: stat(e, 'pointDifferential'),
+      points: stat(e, 'points'),
+      zoneColor: normalizeColor(e.note?.color),
+      // ESPN bazı notları sonda boşluk/tab ile gönderiyor
+      zone: e.note?.description?.trim() || null,
+    }))
+    .sort((a, b) => a.rank - b.rank);
 }
 
 /* ------------------------------------------------------------------ */
@@ -419,6 +451,61 @@ export async function fetchSeasonEvents(leagueId, { signal } = {}) {
   ]);
   const byId = new Map();
   for (const e of [...first, ...second]) if (e.date >= start && e.date <= end) byId.set(e.id, e);
+  return [...byId.values()].sort((a, b) => a.date - b.date);
+}
+
+/* ------------------------------------------------------------------ */
+/* Geçmiş sezonlar                                                     */
+/* ------------------------------------------------------------------ */
+
+// ESPN'de ligler için 2018-19'dan bu yana skor ve puan durumu verisi tutarlı
+const FIRST_SEASON = 2018;
+
+export const seasonLabel = (year) => `${year}-${String((year + 1) % 100).padStart(2, '0')}`;
+
+/** Seçilebilir sezonlar, yeniden eskiye: [{ year, label }] */
+export function seasonOptions(leagueId, now = new Date()) {
+  const current = seasonWindow(leagueId, now).year;
+  const out = [];
+  for (let y = current; y >= FIRST_SEASON; y--) out.push({ year: y, label: seasonLabel(y) });
+  return out;
+}
+
+const STAGE_TR = {
+  'league-phase': 'Lig aşaması',
+  'group-stage': 'Grup aşaması',
+  'knockout-round-playoffs': 'Play-off turu',
+  'round-of-32': 'Son 32',
+  'round-of-16': 'Son 16',
+  quarterfinals: 'Çeyrek final',
+  semifinals: 'Yarı final',
+  final: 'Final',
+};
+/** Kupa turu adı ("round-of-16" → "Son 16"); bilinmeyenler okunur hale getirilir */
+export const stageLabel = (slug) => {
+  if (!slug) return '';
+  if (STAGE_TR[slug]) return STAGE_TR[slug];
+  const text = slug.replace(/-/g, ' ');
+  return text[0].toLocaleUpperCase('tr-TR') + text.slice(1);
+};
+
+/**
+ * Bir sezonun bütün maçları (yıl: sezonun başladığı yıl, 2024-25 → 2024).
+ * Sezon iki takvim yılına yayıldığı için iki yıllık sorgu birleştirilir ve maçlar
+ * ESPN'in kendi sezon alanına göre ayrılır. Bu sezon için fetchSeasonEvents ile
+ * aynı istekleri kullanır (önbellek ortak).
+ */
+export async function fetchLeagueSeason(leagueId, year, { signal } = {}) {
+  const [first, second] = await Promise.all([
+    fetchLeagueYear(leagueId, year, { signal }),
+    fetchLeagueYear(leagueId, year + 1, { signal }).catch(() => []),
+  ]);
+  const { start, end } = seasonWindow(leagueId, new Date(year, 9, 1));
+  const byId = new Map();
+  for (const e of [...first, ...second]) {
+    const inSeason = e.season != null ? e.season === year : e.date >= start && e.date <= end;
+    if (inSeason) byId.set(e.id, e);
+  }
   return [...byId.values()].sort((a, b) => a.date - b.date);
 }
 
