@@ -38,6 +38,12 @@ describe('decodeEntities', () => {
 });
 
 describe('splitSentences', () => {
+  it('"1. Lig" gibi sıra sayılarında cümleyi bölmez', () => {
+    expect(splitSentences("Bursaspor, 1. Lig'de liderliğini sürdürüyor. Takım 4-1 kazandı.")).toEqual([
+      "Bursaspor, 1. Lig'de liderliğini sürdürüyor.",
+      'Takım 4-1 kazandı.',
+    ]);
+  });
   it('ondalık sayılarda ve kısaltmalarda bölmez', () => {
     const s = splitSentences('Dolar 34.5 TL oldu. Prof. Dr. Ahmet açıklama yaptı. Piyasa sakin!');
     expect(s).toEqual(['Dolar 34.5 TL oldu.', 'Prof. Dr. Ahmet açıklama yaptı.', 'Piyasa sakin!']);

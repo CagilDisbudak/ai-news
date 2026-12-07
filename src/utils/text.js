@@ -111,7 +111,9 @@ export function splitSentences(text) {
   if (!text) return [];
   const protectedText = text
     .replace(/(\d)\.(\d)/g, '$1<DOT>$2')
-    .replace(/\b(Dr|Prof|Doç|Av|St|Mr|Mrs|Ms|vs|vb|Inc|Ltd|No|Jr|Sr|Ar|Gör)\./gi, '$1<DOT>');
+    .replace(/\b(Dr|Prof|Doç|Av|St|Mr|Mrs|Ms|vs|vb|Inc|Ltd|No|Jr|Sr|Ar|Gör)\./gi, '$1<DOT>')
+    // Sıra sayıları: "1. Lig", "2. Dünya Savaşı" cümle sonu değildir
+    .replace(/\b(\d{1,2})\.(\s+)(?=(?:Lig|Dünya|Bölge|Ordu|Kolordu|Cumhurbaşkanı|Sınıf))/gu, '$1<DOT>$2');
   return protectedText
     .split(/(?<=[.!?…])\s+(?=[A-ZÇĞİÖŞÜ0-9"“'‘])/u)
     .map((s) => s.replace(/<DOT>/g, '.').trim())
