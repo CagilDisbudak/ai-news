@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, BookOpen, Clock, ExternalLink, Headphones, Loader2, Minus, Pause, Play, Plus, SkipBack, SkipForward, Sparkles, Square } from 'lucide-react';
 import ShareButtons from '../components/ShareButtons';
@@ -19,7 +19,7 @@ import { fetchFullArticle } from '../services/articleService';
 import { translateHtml, translateText } from '../services/translateService';
 import { cleanTitle, findRelated, SENTIMENT_META } from '../utils/news';
 import { sanitizeArticleHtml } from '../utils/sanitize';
-import { summarize } from '../utils/summarize';
+import { digestArticle, joinBlocks } from '../utils/summarize';
 import { formatDate, timeAgo } from '../utils/format';
 
 const SPEECH_LANG = { tr: 'tr-TR', en: 'en-US', de: 'de-DE', fr: 'fr-FR' };
@@ -222,12 +222,42 @@ const NewsDetail = () => {
   const displayTitle = shield ? cleanTitle(baseTitle) : baseTitle;
   useDocumentTitle(displayTitle || null);
 
-  const summaryPoints = useMemo(() => {
-    if (!article || plainText.length < 600) return [];
-    return summarize(plainText, { title: baseTitle, count: 3 });
-  }, [article, plainText, baseTitle]);
+  // "Ne oldu?" cümlesi + onu tekrar etmeyen özet maddeleri
+  const summaryText = useMemo(() => (paragraphs.length ? joinBlocks(paragraphs) : article?.summary || ''), [paragraphs, article?.summary]);
+  const brief = useMemo(
+    () => (article ? digestArticle(summaryText, { title: baseTitle }) : { lead: null, points: [], teaser: false, unanswered: false }),
+    [article, summaryText, baseTitle]
+  );
+  const summaryPoints = brief.points;
+  // Kısa, sıradan haberde "ne oldu?" metnin kendisidir; tekrar göstermeye gerek yok
+  const showLead = Boolean(brief.lead) && (brief.teaser || summaryText.length >= 600);
 
-  const { html: markedHtml, marked: keyMarked } = useMemo(() => markKeySentence(displayHtml, summaryPoints), [displayHtml, summaryPoints]);
+  const keySentences = useMemo(() => (brief.lead ? [brief.lead, ...summaryPoints] : summaryPoints), [brief.lead, summaryPoints]);
+  const { html: markedHtml, marked: keyMarked } = useMemo(() => markKeySentence(displayHtml, keySentences), [displayHtml, keySentences]);
+
+  const loadFull = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!article?.link) return;
+      setFull({ status: 'loading', data: null, error: '' });
+      try {
+        const data = await fetchFullArticle(article.link);
+        setFull({ status: 'ready', data, error: '' });
+      } catch (err) {
+        setFull({ status: 'error', data: null, error: err?.message || 'Haberin tamamı alınamadı.', silent });
+      }
+    },
+    [article?.link]
+  );
+
+  // Clickbait başlık ("Ne kadar?", "Bakın kim") ve akıştaki kısa metin cevabı vermiyor:
+  // cevabı bulmak için haberin tamamını kendiliğinden getir (haber başına bir kez)
+  const autoFullFor = useRef(null);
+  useEffect(() => {
+    if (!article || article.video || full.status !== 'idle' || !brief.unanswered) return;
+    if (autoFullFor.current === article.id) return;
+    autoFullFor.current = article.id;
+    loadFull({ silent: true });
+  }, [article, full.status, brief.unanswered, loadFull]);
 
   const related = useMemo(() => (article ? findRelated(items, article, 3) : []), [items, article]);
   const nextArticle = useMemo(() => {
@@ -264,16 +294,6 @@ const NewsDetail = () => {
     // Kaynak adıyla aynıysa ("NTV NTV") tekrar etme
     return b && b.trim().toLowerCase() !== article.sourceName.toLowerCase() ? b : null;
   })();
-
-  const loadFull = async () => {
-    setFull({ status: 'loading', data: null, error: '' });
-    try {
-      const data = await fetchFullArticle(article.link);
-      setFull({ status: 'ready', data, error: '' });
-    } catch (err) {
-      setFull({ status: 'error', data: null, error: err?.message || 'Haberin tamamı alınamadı.' });
-    }
-  };
 
   const handleListen = () => {
     const lang = showTranslated ? 'tr-TR' : SPEECH_LANG[article.lang] || 'tr-TR';
@@ -313,6 +333,26 @@ const NewsDetail = () => {
             <h1 className="mt-6 font-serif font-extrabold text-[36px] sm:text-[52px] lg:text-[68px] leading-[0.98] tracking-[-0.028em] text-black dark:text-white text-balance">
               {displayTitle}
             </h1>
+            {showLead ? (
+              <div className="mt-6 max-w-[860px] border-l-4 border-hl pl-4 sm:pl-5">
+                <div className="kicker !text-[11px] text-gray-700 dark:text-gray-400 inline-flex items-center gap-1.5">
+                  <Sparkles size={12} aria-hidden="true" /> Ne oldu?
+                </div>
+                <p className="mt-1.5 font-serif text-[21px] sm:text-[25px] leading-snug text-black dark:text-white">{brief.lead}</p>
+                {brief.unanswered && full.status === 'loading' && (
+                  <p className="mt-2 text-[13px] text-gray-600 dark:text-gray-400 inline-flex items-center gap-1.5" role="status">
+                    <Loader2 size={13} className="animate-spin" /> Başlığın cevabı haberin tamamında aranıyor…
+                  </p>
+                )}
+                {brief.unanswered && full.status === 'ready' && (
+                  <p className="mt-2 text-[13px] text-gray-600 dark:text-gray-400">Başlıktaki sorunun net cevabı haber metninde yer almıyor.</p>
+                )}
+              </div>
+            ) : brief.unanswered && full.status === 'loading' ? (
+              <p className="mt-6 text-[14px] text-gray-700 dark:text-gray-400 inline-flex items-center gap-2" role="status">
+                <Loader2 size={14} className="animate-spin" /> Başlık asıl bilgiyi saklıyor; cevap haberin tamamında aranıyor…
+              </p>
+            ) : null}
             {byline && <p className="mt-5 font-serif italic text-lg text-gray-700 dark:text-gray-400">{byline}</p>}
           </div>
 
@@ -349,7 +389,7 @@ const NewsDetail = () => {
               {full.status !== 'ready' && (
                 <button
                   type="button"
-                  onClick={loadFull}
+                  onClick={() => loadFull()}
                   disabled={full.status === 'loading'}
                   className="btn-outline"
                   title="Haberin tamamını kaynağından okuma modunda getir (görseller ve videolar dahil)"
@@ -415,7 +455,7 @@ const NewsDetail = () => {
             </aside>
 
             <div className="min-w-0">
-              {(translation.status === 'error' && translateOn) || full.status === 'error' ? (
+              {(translation.status === 'error' && translateOn) || (full.status === 'error' && !full.silent) ? (
                 <p role="alert" className="mb-6 text-sm font-semibold text-accent-600 dark:text-accent-400 border-l-0 border-t-2 border-accent-500 bg-accent-50 dark:bg-accent-700/10 px-4 py-3">
                   {full.status === 'error' ? full.error : translation.error}
                 </p>
